@@ -250,11 +250,18 @@
     const conRegistro = new Set(enc.map(r => r.fecha + '|' + clavePaciente(r.run, r.nombre)).concat(sus.map(s => s.fecha + '|' + clavePaciente(s.run, s.nombre))));
     const sinRegistro = tabla.filter(t => t.agend === 'NORMAL' && U.diaHabil(t.fecha, opciones) && (t.run || t.nombre) && !conRegistro.has(t.fecha + '|' + clavePaciente(t.run, t.nombre)))
       .map(t => ({ fecha: t.fecha, pabellon: t.pabellon, hora: t.hora, operacion: t.operacion, cirujano: t.cirujano, edad: t.edad }));
-    // Observaciones de la tabla que hablan de una suspensión que no está en el informe
+    // Observaciones de la tabla que hablan de una suspensión que no está en el informe ("SUSPENDIDO 15/10", "SUSPENDIDO X 1").
+    // Si la observación trae la fecha y es de un mes anterior, no corresponde a este informe.
     const suspInforme = new Set(susAll.map(s => clavePaciente(s.run, s.nombre)));
     for (const t of tabla) {
-      if (!/suspendid/i.test(t.obs || '')) continue;
-      if (!suspInforme.has(clavePaciente(t.run, t.nombre))) avisos.push(`Tabla del ${U.fmtFecha(t.fecha)} (${t.pabellon || 'pabellón ?'} ${t.hora || ''}): la observación menciona una suspensión que no está en el informe de suspensiones.`);
+      const m = String(t.obs || '').match(/suspendid[oa]s?\b[^0-9/]{0,12}(\d{1,2})[-/.](\d{1,2})(?![0-9])/i);
+      if (!/suspendid/i.test(t.obs || '') || suspInforme.has(clavePaciente(t.run, t.nombre))) continue;
+      const donde = `Tabla del ${U.fmtFecha(t.fecha)} (${[t.pabellon, t.hora].filter(Boolean).join(' ') || 'pabellón ?'})`;
+      if (m) {
+        const dia = Number(m[1]), mesObs = Number(m[2]);
+        if (mesObs !== mes || dia < 1 || dia > nDias) continue;
+        avisos.push(`${donde}: la observación dice que se suspendió el ${String(dia).padStart(2, '0')}-${String(mes).padStart(2, '0')} y esa suspensión no está en el informe de suspensiones.`);
+      } else avisos.push(`${donde}: la observación menciona una suspensión (sin fecha; puede ser de un mes anterior) que no está en el informe de suspensiones.`);
     }
 
     if (!enc.length) avisos.push('No hay registro de intervenciones de este mes: las realizadas quedan en 0.');

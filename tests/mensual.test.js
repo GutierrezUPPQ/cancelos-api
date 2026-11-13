@@ -84,6 +84,8 @@ const TABLA = [
   ft(26, { fecha: '2026-10-20', hora: '18:30' }),
   ft(27, { fecha: '2026-10-21', edad: 9 }),
   ft(29, { fecha: '2026-10-22', obs: 'SUSPENDIDO POR FALTA DE CAMA' }), // sin cirugía ni suspensión
+  ft(1, { fecha: '2026-10-23', agend: 'CONDICIONAL', obs: 'CMA // SUSPENDIDO 15/10/2' }), // suspensión de octubre que no está en el informe
+  ft(2, { fecha: '2026-10-23', agend: 'CONDICIONAL', obs: 'SUSPENDIDO 28-09-26 // REPROGRAMADO' }), // de septiembre: no corresponde
   ft(0, { fecha: '2026-10-24' }), // sábado: no se revisa
 ];
 const fuentes = () => ({
@@ -137,7 +139,11 @@ test('Mensual: casos para revisar, oftalmología inhábil, tabla sin registro y 
   assert.deepEqual([r.oftalmo.operadosInhabil, r.oftalmo.directos, r.oftalmo.condicionales, r.oftalmo.suspendidosInhabil], [2, 1, 1, 1]);
   assert.deepEqual(r.oftalmo.porDia, { '2026-10-03': { directos: 1, condicionales: 1 } });
   assert.deepEqual(r.sinRegistro.map(t => t.fecha), ['2026-10-22']);
-  assert.ok(r.avisos.some(a => a.includes('la observación menciona una suspensión')));
+  const obs = r.avisos.filter(a => a.includes('la observación'));
+  assert.deepEqual(obs, [
+    'Tabla del 22-10-2026 (Pabellón 2 08:00): la observación menciona una suspensión (sin fecha; puede ser de un mes anterior) que no está en el informe de suspensiones.',
+    'Tabla del 23-10-2026 (Pabellón 2 08:00): la observación dice que se suspendió el 15-10 y esa suspensión no está en el informe de suspensiones.',
+  ]);
   assert.ok(r.avisos.some(a => a.includes('llega hasta el 22')));
   assert.equal(r.ultimoDiaDatos, 24);
   // Los eventos no llevan nombres ni RUN
