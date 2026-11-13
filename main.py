@@ -44,6 +44,10 @@ def hoja_alta():
 def cierre_ugcq():
     return _html("ugcq.html", "<h1>Cierre UGCQ - archivo ugcq.html no encontrado</h1>")
 
+@app.get("/mensual", response_class=HTMLResponse)
+def informe_mensual():
+    return _html("mensual.html", "<h1>Informe mensual - archivo mensual.html no encontrado</h1>")
+
 def _js(nombre, cache="no-store"):
     with open(os.path.join(os.path.dirname(__file__), *nombre.split("/")), "rb") as f:
         return Response(f.read(), media_type="text/javascript", headers={"Cache-Control": cache})
@@ -57,6 +61,14 @@ def ugcq_core():
 def ugcq_xlsx():
     return _js("ugcq_xlsx.js")
 
+@app.get("/mensual_core.js")
+def mensual_core():
+    return _js("mensual_core.js")
+
+@app.get("/planilla_mensual.js")
+def planilla_mensual():
+    return _js("planilla_mensual.js")
+
 @app.get("/vendor/pdfjs/{archivo}")
 def pdfjs(archivo: str):
     if archivo not in ("pdf.min.mjs", "pdf.worker.min.mjs"):
@@ -69,6 +81,13 @@ def ugcq_portable_descarga():
     from ugcq_portable import armar
     return Response(armar(), media_type="text/html",
                     headers={"Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="Cierre_UGCQ.html"'})
+
+@app.get("/mensual/portable")
+def mensual_portable_descarga():
+    # Informe mensual por especialidad en un solo archivo HTML (sin internet ni servidor)
+    from ugcq_portable import armar
+    return Response(armar("mensual"), media_type="text/html",
+                    headers={"Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="Informe_Mensual.html"'})
 
 # ═══════════════════════════════════════════════
 # MOTOR DE CALCULO
@@ -720,7 +739,7 @@ def indicadores_cma(eventos, total_override=0):
 # ═══════════════════════════════════════════════
 @app.get("/")
 def root():
-    return {"sistema":"CancelOS IA v4 API","hospital":"Hospital de Quilpue","version":"4.6.0","status":"operativo","torre":"/torre","cma_app":"/cma-app","hoja_alta":"/alta","cierre_ugcq":"/ugcq","docs":"/docs","protocolo_cma":"serie PSQ-CMA 00-04 v2.0","endpoints":["/caso/score","/prediccion","/anticoag","/pbm","/caso/completo","/cma/elegibilidad","/cma/caso-listo","/cma/gate0","/cma/aldrete","/cma/padss","/cma/apfel","/cma/qor15","/cma/evento","/cma/indicadores","/cma/mejora","/cma/encuesta","/cma/encuestas","/cma/registro","/cma/episodio","/cma/pasada","/cma/exportar.csv","/encuesta"]}
+    return {"sistema":"CancelOS IA v4 API","hospital":"Hospital de Quilpue","version":"4.6.0","status":"operativo","torre":"/torre","cma_app":"/cma-app","hoja_alta":"/alta","cierre_ugcq":"/ugcq","informe_mensual":"/mensual","docs":"/docs","protocolo_cma":"serie PSQ-CMA 00-04 v2.0","endpoints":["/caso/score","/prediccion","/anticoag","/pbm","/caso/completo","/cma/elegibilidad","/cma/caso-listo","/cma/gate0","/cma/aldrete","/cma/padss","/cma/apfel","/cma/qor15","/cma/evento","/cma/indicadores","/cma/mejora","/cma/encuesta","/cma/encuestas","/cma/registro","/cma/episodio","/cma/pasada","/cma/exportar.csv","/encuesta"]}
 
 @app.post("/caso/score")
 def endpoint_score(body: dict):

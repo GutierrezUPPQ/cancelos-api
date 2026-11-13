@@ -439,6 +439,11 @@ test('Causal: categoría en plural se reconoce; descripción ambigua sin categor
   assert.equal(U.mapearCausal('Pacientes', 'No se presenta').col, col('(Paciente) No se presenta'));
   assert.equal(U.mapearCausal('Equipo quirúrgico', 'Reemplazo por urgencia').col, col('(Equipo quirúrgico) Reemplazo por urgencia'));
   assert.equal(U.mapearCausal('Categoría rara', 'No se presenta'), null);
+  // Textos de SITGEQ vistos en octubre 2026
+  assert.equal(U.mapearCausal('Atribuidas al paciente', 'Rechaza operación').col, col('(Paciente) Rechaza operación'));
+  const tecnico = U.mapearCausal('Equipo Quirúrgico', 'Falta de Técnico de enfermería');
+  assert.equal(tecnico.col, col('(Equipo quirúrgico) Falta / Disponibilidad de Técnico de enfe'));
+  assert.equal(tecnico.confianza, 'sugerida');
 });
 
 // ═══════════════ Tercera revisión: decisiones por persona de SITGEQ, ids estables, filas repetidas y controles ═══════════════

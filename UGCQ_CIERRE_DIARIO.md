@@ -21,7 +21,9 @@ Dos formas de usarla, sin depender de Claude:
    - **Encuentros quirúrgicos** (Excel): todo lo operado, incluidas urgencias, cirugías menores y procedimientos.
    - **Informe de suspensiones** (Excel): suspendidos con causal MINSAL.
 2. Arrastrarlos a la página (se reconoce cada archivo solo; se pueden cargar varios días a la vez).
-   Si hay dos archivos del mismo tipo para un día, se usa el último cargado. Si un Excel trae varias hojas,
+   Si hay dos archivos del mismo tipo para un día, se usa el último cargado. Una tabla PDF de varios días (la del período)
+   deja a cada paciente en su día, pero es una foto al momento de descargarla: para UGCQ vale la publicada el día de la cirugía.
+   Si un Excel trae varias hojas,
    se usan todas las visibles (las ocultas solo si no hay otras). También lee CSV y los ".xls" que en realidad son HTML.
 3. Resolver los **pendientes** (en rojo).
 4. **Digitar en UGCQ** con la ficha (tocar cada fila al digitarla) y **marcar el día como digitado**.
@@ -74,7 +76,9 @@ suma de causales = suspendidos; suspensiones por tipo = total de suspensiones; c
 - `ugcq.html` — interfaz.
 - `ugcq_core.js` — motor de cotejo y lector de la tabla PDF (sin DOM; se usa en el navegador y en las pruebas).
 - `ugcq_xlsx.js` — lector/escritor de Excel propio (sin librerías externas).
-- `ugcq_portable.py` — arma el archivo portátil (todo incrustado, también pdf.js).
+- `ugcq_portable.py` — arma el archivo portátil (todo incrustado, también pdf.js); con `--mensual`, el del informe mensual.
 - `vendor/pdfjs/` — pdf.js 4.10.38 (Mozilla, Apache 2.0).
 - `tests/` — pruebas con datos ficticios: `node --test tests/*.test.js`.
   `tests/fixtures/tabla_pdf_items.json` tiene la geometría real de una tabla SITGEQ con datos inventados.
+
+Informe mensual por especialidad (planilla anual de suspensiones): ver `INFORME_MENSUAL.md`.

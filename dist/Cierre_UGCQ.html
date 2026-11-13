@@ -167,6 +167,7 @@ footer{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);
   </div>
   <div class="hdr-der">
     <a class="volver" href="/torre" id="lnkTorre">← TORRE DE CONTROL</a>
+    <a class="volver" href="/mensual" id="lnkMensual">INFORME MENSUAL</a>
     <a class="volver" href="/ugcq/portable" id="lnkPortable" title="Un solo archivo que funciona sin internet ni servidor">⬇ VERSIÓN PORTÁTIL</a>
     <button type="button" id="phiBtn" class="tbtn" aria-pressed="false" title="Ocultar nombres y RUN en pantalla">👁 Ocultar nombres</button>
     <button type="button" id="themeBtn" class="tbtn" aria-label="Cambiar tema claro/oscuro">🌙</button>
@@ -620,6 +621,8 @@ window.UGCQ_PDFJS = (function () {
     // La categoría de SITGEQ puede venir en plural o con otro largo ("Pacientes", "Equipo Quirúrgico")
     let delaCat = CAUSAS.filter(x => x.cat === c);
     if (!delaCat.length && c) delaCat = CAUSAS.filter(x => x.cat && (c.startsWith(x.cat) || x.cat.startsWith(c)));
+    // "Atribuidas al paciente", "Causas del equipo quirúrgico"…: la categoría viene dentro del texto
+    if (!delaCat.length && c) delaCat = CAUSAS.filter(x => x.cat && (' ' + c + ' ').includes(' ' + x.cat + ' '));
     const buscar = (pool) => {
       const exacta = pool.find(x => x.desc === d);
       if (exacta) return { causa: exacta, tipo: 'exacta' };
@@ -627,11 +630,13 @@ window.UGCQ_PDFJS = (function () {
         .sort((a, b) => b.desc.length - a.desc.length);
       if (pref.length) return { causa: pref[0], tipo: pref[0].truncada ? 'exacta' : 'parcial' };
       const td = new Set(d.split(' '));
+      // Los encabezados UGCQ vienen truncados ("…de Técnico de enfe"): una palabra cortada calza con la completa
+      const igual = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));
       let mejor = null, mejorSim = 0;
       for (const x of pool) {
         const tx = new Set(x.desc.split(' '));
-        const inter = [...tx].filter(t => td.has(t)).length;
-        const sim = inter / new Set([...tx, ...td]).size;
+        const inter = [...tx].filter(t => [...td].some(u => igual(t, u))).length;
+        const sim = inter / (tx.size + td.size - inter);
         if (sim > mejorSim) { mejorSim = sim; mejor = x; }
       }
       return mejorSim >= 0.6 ? { causa: mejor, tipo: 'sugerida' } : null;
@@ -750,6 +755,8 @@ window.UGCQ_PDFJS = (function () {
     return regs;
   }
 
+  const numeroONulo = (v) => { const t = String(v == null ? '' : v).trim().replace(',', '.'); const n = Number(t); return t !== '' && isFinite(n) ? n : null; };
+
   function leerEncuentros(aoa, archivo) {
     const h = filaEncabezado(aoa, ['fecha intervencion', 'tipo de cirugia']);
     if (h < 0) throw new Error('No encontré los encabezados del export de encuentros quirúrgicos.');
@@ -761,6 +768,8 @@ window.UGCQ_PDFJS = (function () {
       tipo: ['tipo'], mayor: ['cirugia mayor'], menor: ['cirugia menor'], proc: ['procedimiento'],
       codigos: ['codigos intervencion', 'codigo intervencion', 'codigos'],
       cma: ['cma'], protocolo: ['protocolo'], horaQx: ['hora ingreso quirofano'], horaIQ: ['hora inicio iq'],
+      cirujano: ['medico cirujano', 'cirujano'], edad: ['edad'],
+      minHabil: ['tiempo habil (minutos)'], minNoHabil: ['tiempo no habil (minutos)'],
     });
     // UGCQ cuenta cirugías menores y procedimientos por código (incluidos los de anestesia)
     const conCodigos = ix.menor >= 0 && ix.proc >= 0;
@@ -788,6 +797,10 @@ window.UGCQ_PDFJS = (function () {
         nombre: celdaTexto(g(f, 'nombre')), run: celdaTexto(g(f, 'run')),
         hora: horaTexto(g(f, 'horaQx')) || horaTexto(g(f, 'horaIQ')),
         cma: celdaTexto(g(f, 'cma')),
+        // Para el informe mensual por especialidad
+        cirujano: celdaTexto(g(f, 'cirujano')), edad: numeroONulo(g(f, 'edad')),
+        minHabil: numeroONulo(g(f, 'minHabil')), minNoHabil: numeroONulo(g(f, 'minNoHabil')),
+        realizadaTxt: realizada, propuestaTxt: celdaTexto(g(f, 'propuesta')),
       });
     }
     // El id no usa la hora ni la intervención realizada: SITGEQ las completa durante el día y las decisiones deben
@@ -883,6 +896,24 @@ window.UGCQ_PDFJS = (function () {
     return h < 24 && mm < 60 ? String(h).padStart(2, '0') + ':' + m[2] : '';
   }
   const seccionTexto = (s) => String(s).trim().replace(/^PABELL[ÓO]N/i, 'Pabellón');
+  // Celda Hora: en la tabla de varios días la hora viene debajo de la fecha y a veces pegada al año ("2026 08:00")
+  const horaCelda = (s) => horaDe(String(s).trim().replace(/^(?:\d{1,2}[-/.]\d{1,2}[-/.])?\d{4}\s+(?=\d{1,2}[:.]\d{2}(?!\d))/, ''));
+  // Celda Edad: solo el número (con "años"/"meses" a lo más); el resto es texto del diagnóstico que cayó en esa columna
+  const ES_EDAD = /^\d{1,3}(?:\s*(?:años?|a\.?|meses?|m\.?|d[ií]as?|d\.?))?$/i;
+  const numeroCelda = (t) => { const n = parseInt(t, 10); return isNaN(n) ? null : n; };
+  // Posición de las marcas "Fecha:" del documento: a la izquierda del centro del rótulo "Pabellón" del encabezado
+  // (así no se confunden con una observación que empiece con "FECHA:")
+  function limiteMarcaFecha(paginas) {
+    for (const pag of paginas) {
+      const items = (pag.items || []).filter(it => it && String(it.str).trim() !== '');
+      for (const it of items) {
+        if (norm(it.str) !== 'pabellon' || !(Number(it.w) > 0)) continue;
+        const misma = items.filter(o => Math.abs(Number(o.y) - Number(it.y)) < Number(it.w) * 0.1);
+        if (misma.some(o => norm(o.str) === 'hora') && misma.some(o => norm(o.str) === 'run')) return Number(it.x) + Number(it.w) / 2;
+      }
+    }
+    return Infinity;
+  }
 
   // Distancia típica entre líneas de una misma celda; se mide en la página para tolerar otra escala.
   // 1º: en el encabezado (rótulos de dos líneas: "Ayud./2", "Tiempo/Ocupación"); 2º: lo más frecuente en la página
@@ -942,9 +973,12 @@ window.UGCQ_PDFJS = (function () {
   }
 
   function parsearTablaPDF(paginas, archivo) {
-    const res = { archivo: archivo || 'tabla.pdf', fecha: null, filas: [], avisos: [] };
+    const res = { archivo: archivo || 'tabla.pdf', fecha: null, fechas: [], filas: [], avisos: [] };
     let columnas = null;   // se heredan si una página no repite el encabezado
     let seccion = '';
+    // Tabla de varios días (la del período): cada "Fecha: dd-mm-aaaa" abre el día de las filas que le siguen
+    const limFecha = limiteMarcaFecha(paginas);
+    let fechaVigente = null, primeraFecha = null;
     let trozoPendiente = null; // parte de una fila cortada al pie de una página (sin hora ni RUN)
     let pasoPrevio = 0;
 
@@ -957,12 +991,15 @@ window.UGCQ_PDFJS = (function () {
       else if (nAg && !nAg.includes('electivo') && !nAg.includes('normal') && !nAg.includes('directo')) agend = 'OTRO';
       else if (!nAg && /^s/.test(norm(condTxt))) agend = 'CONDICIONAL';
       const runTxt = txt('run', '');
+      const pabTxt = txt('pabellon');
+      const edadM = txt('edad').match(/(?:^|\D)(\d{1,3})(?!\d)/);
       const fila = {
-        pagina, pabellon: txt('pabellon') || sec, hora: (celdas.hora || []).map(horaDe).find(Boolean) || '',
-        nombre: txt('nombre'), run: runTxt, edad: parseInt(txt('edad'), 10) || null,
+        // La celda Pabellón de la última fila de una página puede quedar sin su número: manda el título de la sección
+        pagina, pabellon: /^(?:pabellon)?$/.test(norm(pabTxt)) ? (sec || pabTxt) : pabTxt, hora: (celdas.hora || []).map(horaCelda).find(Boolean) || '',
+        nombre: txt('nombre'), run: runTxt, edad: edadM ? Number(edadM[1]) : null,
         diagnostico: txt('diagnostico'), operacion: txt('operacion'), cirujano: txt('cirujano'),
         ayudantes: [txt('ayud1'), txt('ayud2')].filter(v => v && v !== '-'),
-        anestesista: txt('anest'), tipoAnestesia: txt('tipoAnest'), ges: txt('ges'), tiempo: parseInt(txt('tiempo'), 10) || null,
+        anestesista: txt('anest'), tipoAnestesia: txt('tipoAnest'), ges: txt('ges'), tiempo: numeroCelda(txt('tiempo')),
         condicionalidad: condTxt, agendamiento: agTxt, agend, obs: obs || '', avisos: [],
       };
       if (condTxt && agTxt && /^s/.test(norm(condTxt)) !== (agend === 'CONDICIONAL')) {
@@ -977,10 +1014,14 @@ window.UGCQ_PDFJS = (function () {
     };
     const celdasDe = (grupo) => {
       const celdas = {};
-      for (const it of grupo.slice().sort((a, b) => b.y - a.y || a.x - b.x)) if (it.col) (celdas[it.col] = celdas[it.col] || []).push(it.str);
+      for (const it of grupo.slice().sort((a, b) => b.y - a.y || a.x - b.x)) {
+        if (!it.col) continue;
+        const col = it.col === 'edad' && !ES_EDAD.test(it.str) ? 'diagnostico' : it.col;
+        (celdas[col] = celdas[col] || []).push(it.str);
+      }
       return celdas;
     };
-    const filasCeldas = []; // {celdas, obs, pagina, seccion}
+    const filasCeldas = []; // {celdas, obs, pagina, seccion, fecha}
 
     paginas.forEach((pag, ip) => {
       const items = (pag.items || []).filter(it => it && String(it.str).trim() !== '')
@@ -1004,9 +1045,18 @@ window.UGCQ_PDFJS = (function () {
         cortes.push({ tipo: 'encabezado', arriba: Math.max(...ys) + tolLinea, abajo: Math.min(...ys) - tolLinea, cols: columnasDeEncabezado(banda, paso * 0.9) });
       }
 
-      // 2) Observaciones: "Obs:" y sus líneas de continuación (alineadas a "Obs:", a menos de una línea)
+      // 2) Observaciones: "Obs:" y sus líneas de continuación (alineadas a "Obs:", a menos de una línea).
+      //    El rótulo va a la izquierda de la columna Nombre: un diagnóstico que empieza con "OBS." no es observación
+      const encabezadosPag = cortes.slice();
+      const columnasEn = (y) => {
+        const enc = encabezadosPag.filter(e => e.abajo > y).sort((a, b) => a.abajo - b.abajo)[0];
+        return enc ? enc.cols : (columnas || (encabezadosPag[0] && encabezadosPag[0].cols) || null);
+      };
       for (const ob of items.filter(o => !o.usado && /^obs\s*(?:[:.]|$)/i.test(o.str))) {
         if (ob.usado) continue;
+        const colsOb = columnasEn(ob.y);
+        const colNom = colsOb && (colsOb.find(c => c.campo === 'nombre') || colsOb.find(c => c.campo === 'run'));
+        if (colNom && isFinite(colNom.desde) && ob.x >= colNom.desde) continue;
         const linea = items.filter(o => !o.usado && Math.abs(o.y - ob.y) < tolLinea && o.x >= ob.x - 1).sort((a, b) => a.x - b.x);
         linea.forEach(o => { o.usado = true; });
         const textos = [linea.map(o => o === ob ? o.str.replace(/^obs\s*[:.]?\s*/i, '') : o.str).filter(Boolean).join(' ')];
@@ -1036,8 +1086,9 @@ window.UGCQ_PDFJS = (function () {
           const vecina = items.filter(o => o !== it && !o.usado && Math.abs(o.y - it.y) < tolLinea && o.x > it.x).sort((a, b) => a.x - b.x)[0];
           if (!m && vecina) { m = vecina.str.match(/^(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})/); if (m) vecina.usado = true; }
           it.usado = true;
-          if (m && !res.fecha) res.fecha = parseFecha(m[1]);
-          cortes.push({ tipo: 'titulo', arriba: it.y + tolLinea, abajo: it.y - tolLinea, texto: it.str });
+          const f = m ? parseFecha(m[1]) : null;
+          if (f && !primeraFecha) primeraFecha = f;
+          cortes.push({ tipo: 'titulo', arriba: it.y + tolLinea, abajo: it.y - tolLinea, texto: it.str, fecha: f && it.x < limFecha ? f : null });
         } else if (/^PABELL[ÓO]N\s+\S/i.test(it.str) && it.str.length <= 40 && !/\/\//.test(it.str) && solo) {
           const enc = encPag.filter(e => e.abajo > it.y).sort((a, b) => a.abajo - b.abajo)[0];
           const cols = enc ? enc.cols : columnas;
@@ -1055,9 +1106,10 @@ window.UGCQ_PDFJS = (function () {
       let techo = Infinity, cols = columnas;
       for (const c of cortes.concat([{ tipo: 'fin', arriba: -Infinity, abajo: -Infinity }])) {
         const piso = c.tipo === 'obs' ? c.abajo : c.arriba;
-        segmentos.push({ items: libres.filter(it => it.y < techo && it.y > piso), obs: c.tipo === 'obs' ? c.texto : null, cols, seccion, ultimo: c.tipo === 'fin' });
+        segmentos.push({ items: libres.filter(it => it.y < techo && it.y > piso), obs: c.tipo === 'obs' ? c.texto : null, cols, seccion, fecha: fechaVigente, ultimo: c.tipo === 'fin' });
         techo = c.abajo;
         if (c.tipo === 'encabezado') cols = c.cols;
+        if (c.fecha && c.fecha !== fechaVigente) { fechaVigente = c.fecha; seccion = ''; }
         if (c.seccion) seccion = c.seccion;
       }
       if (cols) columnas = cols;
@@ -1066,14 +1118,14 @@ window.UGCQ_PDFJS = (function () {
       segmentos.forEach((seg) => {
         const ult = filasCeldas[filasCeldas.length - 1];
         // Al comienzo de una página, una fila que viene de la anterior sin sus observaciones puede continuar aquí
-        const continua = !conDatos && ult && ult.pagina === ip && !ult.obs;
+        const continua = !conDatos && ult && ult.pagina === ip && !ult.obs && ult.fecha === seg.fecha;
         if (!seg.items.length) {
           if (seg.obs && continua) ult.obs = seg.obs;
           return;
         }
         if (!seg.cols) return; // texto antes de la tabla (membrete)
         for (const it of seg.items) { const c = seg.cols.find(k => it.cx >= k.desde && it.cx < k.hasta); it.col = c ? c.campo : null; }
-        const anclasHora = seg.items.filter(it => it.col === 'hora' && horaDe(it.str));
+        const anclasHora = seg.items.filter(it => it.col === 'hora' && horaCelda(it.str));
         const anclasRun = seg.items.filter(it => it.col === 'run' && CUERPO_RUN.test(it.str));
         const anclas = [anclasHora, anclasRun].sort((a, b) => b.length - a.length)[0].slice();
         if (!seg.items.some(it => it.col === 'nombre' || it.col === 'run')) return; // pie de página u otro texto suelto
@@ -1083,7 +1135,7 @@ window.UGCQ_PDFJS = (function () {
           // Resto de la última fila de la página anterior (fila cortada entre páginas)
           if (continua) { agregarCeldas(ult.celdas, celdas, false); if (seg.obs) ult.obs = seg.obs; ult.partida = true; return; }
           // Comienzo de una fila que sigue en la página siguiente
-          if (seg.ultimo && !seg.obs) { trozoPendiente = { celdas, pagina: ip + 1 }; return; }
+          if (seg.ultimo && !seg.obs) { trozoPendiente = { celdas, pagina: ip + 1, fecha: seg.fecha }; return; }
         }
         if (!anclas.length) anclas.push(seg.items.filter(it => it.col === 'nombre' || it.col === 'run').sort((a, b) => b.y - a.y)[0]);
         // Varias filas sin línea de observaciones entre ellas: se separan por el mayor hueco entre anclas
@@ -1105,8 +1157,13 @@ window.UGCQ_PDFJS = (function () {
           const grupo = seg.items.filter(it => it.y < arriba && it.y > abajo);
           const celdas = celdasDe(grupo);
           let partida = false;
+          // El trozo del pie de la página anterior solo se une a una fila del mismo día
+          if (trozoPendiente && trozoPendiente.fecha !== seg.fecha) {
+            res.avisos.push(`Página ${trozoPendiente.pagina}: texto al pie de la tabla que no pude asignar a una fila`);
+            trozoPendiente = null;
+          }
           if (trozoPendiente) { agregarCeldas(celdas, trozoPendiente.celdas, true); trozoPendiente = null; partida = true; }
-          filasCeldas.push({ celdas, obs: k === ys.length - 1 ? seg.obs : '', pagina: ip + 1, seccion: seg.seccion, partida });
+          filasCeldas.push({ celdas, obs: k === ys.length - 1 ? seg.obs : '', pagina: ip + 1, seccion: seg.seccion, fecha: seg.fecha, partida });
         });
       });
     });
@@ -1116,6 +1173,7 @@ window.UGCQ_PDFJS = (function () {
       if (!fila.nombre && !fila.run) return;
       fila.id = res.archivo + '#' + (i + 1);
       fila.archivo = res.archivo;
+      fila.fecha = fc.fecha || null;
       if (fc.partida) fila.avisos.push('Fila cortada entre páginas: se unieron sus partes (revisar)');
       if (!fila.run) {
         fila.avisos.push('Fila de la tabla sin RUN: revisar');
@@ -1124,8 +1182,15 @@ window.UGCQ_PDFJS = (function () {
       res.filas.push(fila);
     });
     if (trozoPendiente) res.avisos.push(`Página ${trozoPendiente.pagina}: texto al pie de la tabla que no pude asignar a una fila`);
+    res.fecha = primeraFecha;
     if (!res.fecha) res.avisos.push('No encontré la fecha ("Fecha: dd-mm-aaaa") en la tabla.');
-    res.filas.forEach(f => { f.fecha = res.fecha; });
+    res.filas.forEach(f => { if (!f.fecha) f.fecha = res.fecha; });
+    res.fechas = [...new Set(res.filas.map(f => f.fecha).filter(Boolean))].sort();
+    if (!res.fechas.length && res.fecha) res.fechas = [res.fecha];
+    if (res.fechas.length > 1) {
+      res.avisos.push(`La tabla trae ${res.fechas.length} días (del ${fmtFecha(res.fechas[0])} al ${fmtFecha(res.fechas[res.fechas.length - 1])}): cada paciente quedó en el día de su sección. ` +
+        'Es una foto al momento de descargarla: ya no trae a los pacientes suspendidos, así que no sirve para contar programados.');
+    }
     if (!res.filas.length) res.avisos.push('No encontré pacientes en la tabla. ¿Es la "Tabla Quirúrgica" de SITGEQ?');
     return res;
   }
@@ -2108,8 +2173,8 @@ window.UGCQ_PDFJS = (function () {
 <script>
 'use strict';
 const U = window.UGCQ;
-const VERSION = '1.4';
-if (window.UGCQ_PORTABLE) { document.getElementById('lnkTorre').remove(); document.getElementById('lnkPortable').remove(); }
+const VERSION = '1.5';
+if (window.UGCQ_PORTABLE) ['lnkTorre', 'lnkMensual', 'lnkPortable'].forEach(id => document.getElementById(id).remove());
 document.getElementById('verTxt').textContent = 'v' + VERSION + (window.UGCQ_PORTABLE ? ' PORTÁTIL' : '');
 
 // ─── UTILIDADES ───

@@ -172,3 +172,14 @@ test('dist/Cierre_UGCQ.html está al día con el código (si falla: python3 ugcq
   const html = execFileSync('python3', ['-c', 'import ugcq_portable,sys; sys.stdout.write(ugcq_portable.armar())'], { cwd: path.join(__dirname, '..'), maxBuffer: 20 * 1024 * 1024 }).toString('utf8');
   assert.ok(html === fs.readFileSync(path.join(__dirname, '..', 'dist', 'Cierre_UGCQ.html'), 'utf8'), 'la versión portátil publicada no coincide con el código');
 });
+
+test('Informe mensual portátil: un solo archivo, sin recursos externos y al día en dist/ (si falla: python3 ugcq_portable.py --mensual dist/Informe_Mensual.html)', () => {
+  const fs = require('node:fs');
+  const html = execFileSync('python3', ['-c', 'import ugcq_portable,sys; sys.stdout.write(ugcq_portable.armar("mensual"))'], { cwd: path.join(__dirname, '..'), maxBuffer: 20 * 1024 * 1024 }).toString('utf8');
+  assert.ok(html.length > 1500000, 'incluye pdf.js');
+  assert.ok(!/<script[^>]+src=/i.test(html), 'no carga scripts externos');
+  assert.ok(!/<link[^>]+href="https?:/i.test(html), 'no carga hojas de estilo externas');
+  assert.ok(html.includes('window.UGCQ_PORTABLE = true'));
+  for (const f of ['function parsearTablaPDF', 'function calcularMes', 'function completarHojaMes', 'function escribirXlsx']) assert.ok(html.includes(f), f);
+  assert.ok(html === fs.readFileSync(path.join(__dirname, '..', 'dist', 'Informe_Mensual.html'), 'utf8'), 'la versión portátil publicada no coincide con el código');
+});

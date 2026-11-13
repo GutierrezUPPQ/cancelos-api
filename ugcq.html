@@ -168,6 +168,7 @@ footer{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);
   </div>
   <div class="hdr-der">
     <a class="volver" href="/torre" id="lnkTorre">← TORRE DE CONTROL</a>
+    <a class="volver" href="/mensual" id="lnkMensual">INFORME MENSUAL</a>
     <a class="volver" href="/ugcq/portable" id="lnkPortable" title="Un solo archivo que funciona sin internet ni servidor">⬇ VERSIÓN PORTÁTIL</a>
     <button type="button" id="phiBtn" class="tbtn" aria-pressed="false" title="Ocultar nombres y RUN en pantalla">👁 Ocultar nombres</button>
     <button type="button" id="themeBtn" class="tbtn" aria-label="Cambiar tema claro/oscuro">🌙</button>
@@ -309,8 +310,8 @@ footer{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);
 <script>
 'use strict';
 const U = window.UGCQ;
-const VERSION = '1.4';
-if (window.UGCQ_PORTABLE) { document.getElementById('lnkTorre').remove(); document.getElementById('lnkPortable').remove(); }
+const VERSION = '1.5';
+if (window.UGCQ_PORTABLE) ['lnkTorre', 'lnkMensual', 'lnkPortable'].forEach(id => document.getElementById(id).remove());
 document.getElementById('verTxt').textContent = 'v' + VERSION + (window.UGCQ_PORTABLE ? ' PORTÁTIL' : '');
 
 // ─── UTILIDADES ───

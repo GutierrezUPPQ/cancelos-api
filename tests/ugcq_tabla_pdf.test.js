@@ -126,3 +126,83 @@ test('Tabla PDF: "Fecha:" y la fecha en textos separados', () => {
   p.items = p.items.flatMap(i => i.str.startsWith('Fecha: ') ? [{ str: 'Fecha:', x: i.x, y: i.y, w: 24 }, { str: i.str.slice(7), x: i.x + 27, y: i.y, w: 45 }] : [i]);
   comprobar([p], [esperado(fila({}))]);
 });
+
+// ───────── Tabla de varios días (la del período) y detalles de la tabla en formato wkhtmltopdf ─────────
+const T1 = { t: 'titulo', fecha: '18-03-2026' };
+const leer = (paginas) => U.parsearTablaPDF(paginas, 'periodo.pdf');
+const resumen = (r) => r.filas.map(f => [f.fecha, f.pabellon, f.hora, U.normRun(f.run)].join(' '));
+
+test('Tabla PDF de varios días: cada fila queda en el día de su sección', () => {
+  const paginas = [
+    pagina([T0, E, S(2), fila({}), nora(), T1, E, S(3), vera({ pab: ['Pabellón', '3'] })]),
+    pagina([E, unaLinea({ hora: '16:00', pab: [] })]), // sigue el 18-03 en otra página, sin título ni sección
+  ];
+  const r = leer(paginas);
+  assert.equal(r.fecha, '2026-03-17');
+  assert.deepEqual(r.fechas, ['2026-03-17', '2026-03-18']);
+  assert.deepEqual(resumen(r), [
+    '2026-03-17 Pabellón 2 08:00 152345674', '2026-03-17 Pabellón 2 11:20 98765433',
+    '2026-03-18 Pabellón 3 14:00 123456785', '2026-03-18 Pabellón 3 16:00 152345674',
+  ]);
+  assert.ok(r.avisos.some(a => a.includes('trae 2 días') && a.includes('no sirve para contar programados')));
+});
+
+test('Tabla PDF de varios días: la sección no pasa al día siguiente', () => {
+  const r = leer([pagina([T0, E, S(2), fila({}), T1, E, nora({ pab: [] })])]);
+  assert.deepEqual(resumen(r), ['2026-03-17 Pabellón 2 08:00 152345674', '2026-03-18  11:20 98765433']);
+});
+
+test('Tabla PDF de un día: "FECHA:" dentro de las observaciones no abre otro día', () => {
+  const r = leer([pagina([T0, E, S(2), fila({ obs: ['CMA', 'FECHA: 20-03-2026 REPROGRAMADA'] }), nora()])]);
+  assert.deepEqual(r.fechas, ['2026-03-17']);
+  assert.ok(r.filas.every(f => f.fecha === '2026-03-17'));
+  assert.ok(!r.avisos.some(a => a.includes('días')));
+});
+
+test('Tabla PDF: hora debajo de la fecha y pegada al año ("2026 08:00")', () => {
+  const r = leer([pagina([T0, E, S(2), fila({ hora: ['17-03-', '2026 08:00'] }), nora({ hora: ['17-03-', '2026', '11:20'] })])]);
+  assert.deepEqual(r.filas.map(f => f.hora), ['08:00', '11:20']);
+  assert.equal(r.filas.length, 2);
+});
+
+test('Tabla PDF: un diagnóstico que empieza con "OBS." no es la línea de observaciones', () => {
+  const filas = [fila({ diag: ['OBS. PATOLOGIA BILIAR', 'CRONICA'] }), nora({ diag: ['OBS.', 'MASA ANEXIAL'], obs: ['CMA'] })];
+  const r = leer([pagina([T0, E, S(2), ...filas])]);
+  assert.equal(r.filas.length, 2);
+  assert.deepEqual(r.filas.map(f => f.diagnostico), ['OBS. PATOLOGIA BILIAR CRONICA', 'OBS. MASA ANEXIAL']);
+  assert.deepEqual(r.filas.map(f => f.obs), ['CMA // SIN SINTOMATOLOGIA RESPIRATORIA', 'CMA']);
+});
+
+test('Tabla PDF: celda Pabellón sin número (fila al pie de la página) toma el título de la sección', () => {
+  const r = leer([pagina([T0, E, S(4), fila({ pab: ['Pabellón'] }), nora({ pab: ['Pabellón', '4'] })])]);
+  assert.deepEqual(r.filas.map(f => f.pabellon), ['Pabellón 4', 'Pabellón 4']);
+});
+
+test('Tabla PDF: texto del diagnóstico que cae en la columna Edad', () => {
+  const p = pagina([T0, E, S(2), fila({ diag: ['TEXTO CLINICO 1', 'TEXTO CLINICO 2'], edad: '7' })]);
+  // pdf.js entrega "TEXTO" suelto y su centro queda bajo el rótulo "Edad" (rótulos centrados, celdas a la izquierda)
+  p.items = p.items.flatMap(i => i.str === 'TEXTO CLINICO 1'
+    ? [{ str: 'TEXTO', x: i.x - 16, y: i.y, w: G.ancho('TEXTO') }, { str: 'CLINICO 1', x: i.x + 12, y: i.y, w: G.ancho('CLINICO 1') }] : [i]);
+  const r = leer([p]);
+  assert.equal(r.filas.length, 1);
+  assert.equal(r.filas[0].edad, 7);
+  assert.equal(r.filas[0].diagnostico, 'TEXTO CLINICO 1 TEXTO CLINICO 2');
+});
+
+test('Tabla PDF: edad 0 y tiempo 0 se leen como 0 (vacío = sin dato)', () => {
+  const r = leer([pagina([T0, E, S(2), fila({ edad: '0', tiempo: '0' }), nora({ edad: '', tiempo: '' })])]);
+  assert.deepEqual(r.filas.map(f => [f.edad, f.tiempo]), [[0, 0], [null, null]]);
+});
+
+test('Tabla PDF de varios días: fila cortada al pie de página y otro día más abajo en la página siguiente', () => {
+  const nombreLargo = ['NORA', 'DE', 'LAS', 'MERCEDES', 'DIAZ', 'SOTO'];
+  const bloques = [T0, E, S(2), fila({}), nora({ nombre: nombreLargo, hora: '11:20' }), T1, E, S(3), vera({ pab: ['Pabellón', '3'] })];
+  const it = pagina(bloques).items;
+  // Corte entre "DE" y "LAS": la parte de arriba de la fila (sin hora ni RUN) queda sola al pie de la página 1
+  for (const yCorte of [(it.find(i => i.str === 'DE').y + it.find(i => i.str === 'LAS').y) / 2, (it.find(i => i.str === 'LAS').y + it.find(i => i.str === 'MERCEDES').y) / 2]) {
+    const r = leer(partir(bloques, yCorte, true));
+    assert.deepEqual(resumen(r), ['2026-03-17 Pabellón 2 08:00 152345674', '2026-03-17 Pabellón 2 11:20 98765433', '2026-03-18 Pabellón 3 14:00 123456785']);
+    assert.equal(r.filas[1].nombre, nombreLargo.join(' '));
+    assert.ok(!r.avisos.some(a => a.includes('no pude asignar')), r.avisos.join(' | '));
+  }
+});

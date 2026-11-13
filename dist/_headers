@@ -1,4 +1,4 @@
-# Cierre UGCQ como sitio estático independiente (Netlify u otro hosting).
+# Cierre UGCQ e Informe mensual como sitio estático independiente (Netlify u otro hosting).
 # El navegador no puede enviar datos a ningún servidor (connect-src y form-action bloqueados):
 # motor, lector de Excel y pdf.js van dentro del HTML.
 /*
