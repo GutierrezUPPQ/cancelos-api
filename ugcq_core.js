@@ -875,6 +875,38 @@
   }
 
   // ═══════════════════════════════════════════════
+  // PRESTACIÓN PRINCIPAL DE UN ACTO
+  // ═══════════════════════════════════════════════
+  // Códigos que acompañan a la cirugía y no la definen (además de anestesia 22, imágenes 04 y laboratorio 07)
+  const ACOMPANANTES_DEF = ['1101002', '1101026', '1101027', '1701009', '1701018', '1701037', '1901003'];
+  const ACOMPANA_GRUPO = /^(22|04|07)/;
+  // Código principal: el primero del registro que no acompaña a la cirugía. La marca "(proc. aut.)" no sirve para
+  // esto: también la llevan cirugías mayores. La descripción sale de "[1234567] DESCRIPCIÓN" del texto, si viene
+  function codigoPrincipal(codigos, texto, acompanantes) {
+    const acomp = acompanantes || ACOMPANANTES_DEF;
+    const cs = (codigos || []).map(String).filter(c => /^\d{7}$/.test(c));
+    const desc = {};
+    for (const m of String(texto || '').matchAll(/\[(\d{7})\]\s*([^[]*)/g)) if (!desc[m[1]]) desc[m[1]] = m[2].replace(/\s*\+\s*$/, '').trim();
+    const acompana = (c) => ACOMPANA_GRUPO.test(c) || acomp.includes(c);
+    const c = cs.find(c => !acompana(c)) || cs.find(c => !/^22/.test(c)) || '';
+    return { codigo: c, descripcion: desc[c] || '' };
+  }
+  // Grupos del arancel FONASA que definen una especialidad quirúrgica (11 a 21 y 27). Un código de otro grupo
+  // (p. ej., 0000000 o 03…), de anestesia, imagen, laboratorio o un acompañante no dice de qué especialidad es la cirugía
+  const GRUPOS_QUIRURGICOS = ['11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '27'];
+  const defineEspecialidad = (c) => /^\d{7}$/.test(c) && !ACOMPANA_GRUPO.test(c) && !ACOMPANANTES_DEF.includes(c) && GRUPOS_QUIRURGICOS.includes(c.slice(0, 2));
+  // Códigos de 7 dígitos de un texto, aunque vengan escritos con puntos, guiones o espacios ("12.02.023")
+  const codigosDeTexto = (t) => String(t == null ? '' : t).replace(/(\d)[.\-\s](?=\d)/g, '$1').match(/(?<!\d)\d{7}(?!\d)/g) || [];
+  // Cirugías de oftalmología por su nombre (solo si ningún registro trae un código que defina la especialidad)
+  const TEXTO_OFTALMO = new RegExp('\\b(?:' + [
+    'faco\\w*', 'catarat\\w*', 'eecc\\b', 'extracapsular\\w*', 'lio\\b', 'intraocular\\w*', 'vitrect\\w*', 'vitreo\\w*', 'intravitre\\w*',
+    'retin(?!acul)\\w*', 'macular?\\b', 'epirretin\\w*', 'p?terigi\\w*', 'chalazi\\w*', 'estrabism\\w*', 'trabeculect\\w*', 'glaucom\\w*',
+    'queratopl\\w*', 'queratocon\\w*', 'queratotom\\w*', 'queratectom\\w*', 'cross ?linking', 'cornea\\w*', 'conjuntiv\\w*', 'iridect\\w*', 'iridotom\\w*',
+    'blefar\\w*', 'palpebr\\w*', 'parpad\\w*', 'entropion\\w*', 'ectropion\\w*', 'triquiasis', 'dacrio\\w*', 'lagrimal\\w*', 'oftalm\\w*', 'oftamol\\w*',
+    '(?:eviscerac|enucleac)\\w* (?:del? )?(?:ocular|ojo|globo|o[di]\\b)',
+  ].join('|') + ')');
+
+  // ═══════════════════════════════════════════════
   // HORARIO HÁBIL Y FERIADOS (editables en Configuración)
   // ═══════════════════════════════════════════════
   // Feriados nacionales de Chile 2026–2027 (con los traslados a lunes). Verificar cada año.
@@ -884,7 +916,9 @@
     '2027-01-01', '2027-03-26', '2027-03-27', '2027-05-01', '2027-05-21', '2027-06-21', '2027-06-28', '2027-07-16',
     '2027-08-15', '2027-09-18', '2027-09-19', '2027-10-11', '2027-10-31', '2027-11-01', '2027-12-08', '2027-12-25',
   ];
-  const OPCIONES_DEF = { horaInicio: '08:00', finLunJue: '17:00', finVie: '16:00', feriados: FERIADOS_CL };
+  // oftalmoComoProgramado: los "Electivo Condicional" de oftalmología (operativos de fin de semana) se cuentan como
+  // programados ('siempre') o como condicionales ('no')
+  const OPCIONES_DEF = { horaInicio: '08:00', finLunJue: '17:00', finVie: '16:00', feriados: FERIADOS_CL, oftalmoComoProgramado: 'siempre' };
 
   const minutos = (h) => { const m = String(h || '').match(/^(\d{1,2})[:.](\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
   const diaSemana = (fecha) => new Date(fecha + 'T12:00:00Z').getUTCDay();
@@ -1135,12 +1169,46 @@
     }
 
     // 5) Estado de cada programado
+    // Oftalmología: grupo 12 del arancel. Las fuentes, de la más a la menos representativa de lo programado: la cirugía
+    // del programado (PROG), la suspensión que define su estado, el código de la operación propuesta en la tabla y otros
+    // registros del día (no las urgencias). Solo vale un código que defina especialidad; sin ninguno, la especialidad
+    // que registra SITGEQ o el nombre de la cirugía
+    const oftalmoDe = (p) => {
+      const actos = p.encuentros.filter(e => !e.repetida);
+      const porCodigo = (cods, donde) => { const c = cods.find(defineEspecialidad); return c ? { oft: c.startsWith('12'), por: `código ${c} ${donde}` } : null; };
+      const fuentes = [
+        ...actos.filter(e => e.claseFinal === 'PROG').map(e => () => porCodigo((e.codigos || []).map(String), 'del registro de pabellón')),
+        ...p.suspensiones.map(x => () => porCodigo(codigosDeTexto(x.codigo), 'de la suspensión')),
+        () => (p.origen === 'tabla' ? porCodigo(codigosDeTexto(p.intervencion), 'de la tabla') : null),
+        ...actos.filter(e => e.claseFinal !== 'PROG' && e.tipoCirugia !== 'URG').map(e => () => porCodigo((e.codigos || []).map(String), 'del registro de pabellón')),
+      ];
+      for (const f of fuentes) { const r = f(); if (r) return r; }
+      if (actos.some(e => e.tipoCirugia !== 'URG' && /oftalm|oftamol/.test(norm(e.especialidad)))) return { oft: true, por: 'especialidad registrada en SITGEQ' };
+      const textos = [p.intervencion].concat(actos.filter(e => e.tipoCirugia !== 'URG').map(e => e.intervencion), p.suspensiones.map(x => x.intervencion)).map(norm).join(' ');
+      return TEXTO_OFTALMO.test(textos) ? { oft: true, por: 'nombre de la cirugía' } : { oft: false, por: '' };
+    };
+    const reglaOft = op.oftalmoComoProgramado === 'no' ? 'no' : 'siempre';
+    const hoyHabil = diaHabil(fecha, op);
     const prioridadSusp = (s) => (s.interv === 'MAYOR' ? 0 : s.interv === '?' ? 1 : 2) * 2 + (s.agend === 'NORMAL' ? 0 : 1);
     for (const p of pacientes) {
       const aj = ajP[p.id] || {};
-      p.agend = aj.agend || p.agendTabla;
-      p.ajuste = aj.estado || '';
+      // La suspensión que manda (la de cirugía mayor directa) se ordena primero: decide el estado y la especialidad
       p.suspensiones.sort((a, b) => prioridadSusp(a) - prioridadSusp(b));
+      // Horario: manda la hora programada en la tabla. Sin tabla, sin hora en la tabla o agregado a mano no se conoce
+      // (en día hábil): se puede indicar a mano, p. ej., para un suspendido que ya no figura en la tabla
+      p.habilAuto = p.origen === 'tabla' ? enHorarioHabil(fecha, p.hora, op) : (hoyHabil ? null : false);
+      p.horarioAjuste = hoyHabil && (aj.horario === 'HABIL' || aj.horario === 'FUERA') ? aj.horario : '';
+      p.habil = p.horarioAjuste === 'HABIL' ? true : p.horarioAjuste === 'FUERA' ? false : p.habilAuto;
+      // Oftalmología en "Electivo Condicional" (operativos de fin de semana): se cuenta como programado, no como
+      // condicional (pedido del servicio; configurable). Una decisión a mano del agendamiento manda
+      const of = oftalmoDe(p);
+      p.oftalmo = of.oft;
+      p.oftalmoPor = of.por;
+      p.oftalmoProgramado = p.oftalmo && p.agendTabla === 'CONDICIONAL' && reglaOft === 'siempre';
+      p.agendAuto = p.oftalmoProgramado ? 'NORMAL' : p.agendTabla;
+      p.agendAjuste = aj.agend || '';
+      p.agend = p.agendAjuste || p.agendAuto;
+      p.ajuste = aj.estado || '';
       const sus = p.suspensiones[0];
       const realizada = p.encuentros.some(e => e.claseFinal === 'PROG');
       const soloNoMayores = p.encuentros.length > 0 && p.encuentros.every(e => !esMayor(e));
@@ -1169,8 +1237,7 @@
         : estado === 'NO_MAYOR' ? false
         : estado === 'SUSPENDIDA' ? intervSus === 'MAYOR' || intervSus === '?'
         : true;
-      // La hora que manda es la programada en la tabla; sin tabla (o agregado a mano) no se conoce
-      p.habil = p.origen === 'tabla' ? enHorarioHabil(fecha, p.hora, op) : (diaHabil(fecha, op) ? null : false);
+      // Sin hora conocida (null) se asume horario hábil, pero una suspensión así queda pendiente de confirmar
       const habil = p.habil !== false;
       p.cuenta = estado !== 'NO_CONTAR' && p.esMayor && (p.agend === 'NORMAL' || p.agend === 'CONDICIONAL');
       // Suspensión UGCQ/MINSAL: cirugía mayor electiva directa (no condicional), programada en horario hábil
@@ -1185,11 +1252,15 @@
 
       if (estado === 'NO_MAYOR') p.avisos.push('Registrado en SITGEQ como cirugía menor o procedimiento: no suma a programados Cx Mayor');
       if (p.motivoNoUGCQ) p.avisos.push(`Suspensión que no va a UGCQ (${p.motivoNoUGCQ}): queda en gestión de pabellón`);
-      if (estado === 'SUSPENDIDA' && p.habil === null) p.avisos.push('Sin hora programada: se asume horario hábil');
+      if (p.suspUGCQ && p.habil === null) p.avisos.push('Sin hora programada conocida: indica si la cirugía era en horario hábil');
+      if (p.horarioAjuste) p.avisos.push('Horario indicado a mano: ' + (p.horarioAjuste === 'HABIL' ? 'horario hábil' : 'fuera de horario hábil'));
+      if (p.oftalmoProgramado && !p.agendAjuste) p.avisos.push(`Oftalmología (${p.oftalmoPor}): Electivo Condicional que se cuenta como programado`);
+      if (p.agendAjuste) p.avisos.push('Agendamiento fijado a mano: ' + (p.agendAjuste === 'NORMAL' ? 'programado (directo)' : p.agendAjuste === 'CONDICIONAL' ? 'condicional' : p.agendAjuste) +
+        (p.agendAjuste !== p.agendAuto ? ` (automático: ${p.agendAuto === 'NORMAL' ? 'programado' : p.agendAuto === 'CONDICIONAL' ? 'condicional' : p.agendAuto})` : ''));
       if (p.agend !== 'NORMAL' && p.agend !== 'CONDICIONAL' && estado !== 'NO_CONTAR') p.avisos.push('Agendamiento no electivo: no suma a programados');
       if (realizada && p.suspensiones.length && origen === 'auto') p.avisos.push('Tiene suspensión registrada, pero se operó el mismo día: se cuenta como realizada');
       if (p.suspensiones.length > 1) p.avisos.push(`${p.suspensiones.length} registros de suspensión el mismo día: se usa el de cirugía mayor`);
-      if (p.origen === 'tabla') {
+      if (p.origen === 'tabla' && !p.oftalmoProgramado) {
         for (const e of p.encuentros) {
           if (e.claseFinal !== 'PROG' || (e.tipoCirugia !== 'COND' && e.tipoCirugia !== 'ELECT')) continue;
           if ((e.tipoCirugia === 'COND') !== (p.agend === 'CONDICIONAL')) {
@@ -1242,13 +1313,19 @@
       if (p.estado === 'REALIZADA') { c.progRealizadasPac++; c.progRealizadas += codigosMayor(p); }
       else if (p.suspUGCQ) {
         c.suspendidos++;
+        // Solo las suspensiones en horario hábil van al indicador: si no se conoce la hora, se pregunta
+        if (p.habil === null) {
+          pendientes.push({ tipo: 'horario', pacienteId: p.id,
+            texto: 'Suspensión sin hora programada conocida (no figura en la tabla o la tabla no trae la hora): ¿la cirugía estaba en horario hábil? Solo las de horario hábil van al indicador' });
+        }
         if (p.causalCol == null) pendientes.push({ tipo: 'causal', pacienteId: p.id, texto: 'Suspensión sin causal UGCQ: elegir causal' });
         else {
           causas[p.causalCol] = (causas[p.causalCol] || 0) + 1;
           if (p.causalConfianza === 'sugerida') pendientes.push({ tipo: 'causal', pacienteId: p.id, texto: 'Confirmar la causal UGCQ sugerida' });
         }
       } else if (p.estado === 'SIN_REGISTRO') {
-        pendientes.push({ tipo: 'estado', pacienteId: p.id, texto: 'Programado sin cirugía ni suspensión en SITGEQ: indicar qué pasó' });
+        pendientes.push({ tipo: 'estado', pacienteId: p.id, texto: 'Programado sin cirugía ni suspensión en SITGEQ: indicar qué pasó' +
+          (p.oftalmoProgramado ? ' (oftalmología condicional contada como programado)' : '') });
       }
     }
     for (const e of encuentros) {
@@ -1288,7 +1365,7 @@
       for (const id of Object.keys(mapa)) {
         if (existe(id)) continue;
         const a = mapa[id];
-        if (!a || (tipo === 'enc' && !a.clase) || (tipo === 'pac' && !a.estado && !a.agend && a.causalCol == null)) continue;
+        if (!a || (tipo === 'enc' && !a.clase) || (tipo === 'pac' && !a.estado && !a.agend && a.causalCol == null && !a.horario)) continue;
         pendientes.push({ tipo: 'huerfana', clave: tipo + ':' + id, accion: 'Descartar esa decisión',
           texto: `Una decisión manual ya no calza con ningún registro del día${desc[id] ? ' (' + desc[id] + ')' : ''}: revisa y vuelve a decidir si corresponde` });
       }
@@ -1360,6 +1437,7 @@
       programados: vivos.length,
       normales: vivos.filter(p => p.agend === 'NORMAL').length,
       condicionales: vivos.filter(p => p.agend === 'CONDICIONAL').length,
+      oftalmoComoProgramados: vivos.filter(p => p.oftalmoProgramado && p.agend === 'NORMAL').length,
       operados: vivos.filter(p => p.estado === 'REALIZADA').length,
       suspendidos: susp.length,
       suspUGCQ: c.suspendidos,
@@ -1446,7 +1524,7 @@
     parseFecha, fmtFecha, semanaUGCQ, mapearCausal,
     detectarTipoPlanilla, unirHojas, leerEncuentros, leerSuspensiones, leerUGCQ, parsearTablaPDF,
     horaTexto, horaDe, mismaPersona, nombresEquivalentes, distanciaRun, cotejarDia, filaUGCQ, compararFilas,
-    FERIADOS_CL, OPCIONES_DEF, diaHabil, enHorarioHabil,
+    FERIADOS_CL, OPCIONES_DEF, diaHabil, enHorarioHabil, ACOMPANANTES_DEF, codigoPrincipal, codigosDeTexto, defineEspecialidad,
   };
   root.UGCQ = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -37,8 +37,8 @@ Dos formas de usarla, sin depender de Claude:
 |---|---|
 | **Programadas** | realizadas + suspendidas, por día y especialidad |
 | **Realizadas** | Registro de intervenciones: *Cirugía Mayor* (lo que dice SITGEQ) con tipo de cirugía *Electivo Normal*. Un paciente cuenta 1 vez por día. Urgencias, menores y procedimientos no se cuentan |
-| Condicionales | Solo en **Oftalmología** cuentan los *Electivo Condicional* realizados (operativos), también en horario inhábil |
-| **Suspendidas** | Informe de suspensiones: *Cirugía Mayor* con agendamiento **directo**, en **día hábil** y dentro del horario institucional. Se cuentan aunque el paciente ya no esté en la tabla. 1 por paciente y día |
+| Condicionales | Solo en **Oftalmología** los *Electivo Condicional* cuentan como programados: los realizados, también en horario inhábil; los suspendidos, solo en día y horario hábil |
+| **Suspendidas** | Informe de suspensiones: *Cirugía Mayor* con agendamiento **directo** (en oftalmología también el condicional), en **día hábil** y dentro del horario institucional (por defecto, programada antes de las 17:00 de lunes a jueves y de las 16:00 el viernes, según la hora de la tabla cargada; si el paciente no figura en ella, se asume horario hábil y se avisa cuántas). Se cuentan aunque el paciente ya no esté en la tabla. 1 por paciente y día |
 | Suspendido y operado el mismo día | Si la cirugía fue electiva, cuenta como **realizada**; si fue de urgencia, sigue contando como **suspendida** |
 | Nota de oftalmología | Operados de oftalmología en horario inhábil (directos y condicionales), en S6:S8 de la hoja del mes |
 

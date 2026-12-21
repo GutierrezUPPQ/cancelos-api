@@ -5,8 +5,9 @@
    - Programadas = cirugías mayores electivas directas REALIZADAS + SUSPENDIDAS, por día y especialidad.
    - Realizadas: registro de intervenciones de SITGEQ, Tipo "Cirugía Mayor" (manda SITGEQ) y Tipo de cirugía electiva
      directa. Oftalmología es la única especialidad en que también cuentan los "Electivo Condicional" (operativos).
-   - Suspendidas: informe de suspensiones, CIRUGÍA MAYOR con agendamiento DIRECTO, en día hábil, aunque el paciente ya
-     no figure en la tabla. Si ese mismo día se operó de forma electiva, cuenta como realizada. 1 por paciente y día.
+   - Suspendidas: informe de suspensiones, CIRUGÍA MAYOR con agendamiento DIRECTO (en oftalmología también el condicional),
+     en día hábil y horario institucional, aunque el paciente ya no figure en la tabla. Si ese mismo día se operó de forma
+     electiva, cuenta como realizada. 1 por paciente y día.
    - Especialidad por PRESTACIÓN: código principal del acto (sin anestesia, imágenes ni procedimientos acompañantes),
      grupo del arancel → especialidad; menores de 15 años → Cir. Infantil; circuncisión según edad; amputaciones de
      extremidades → Cir. Adulto; homologaciones puntuales por código. Sin código: equipo del cirujano. */
@@ -36,7 +37,7 @@
     amputacionesA: 'ADU',
     circuncision: { codigos: ['1902082'], menor: 'INF', mayor: 'URO' },
     // Códigos que acompañan a la cirugía y no la definen (además de los grupos 22 anestesia, 04 imágenes y 07 laboratorio)
-    acompanantes: ['1101002', '1101026', '1101027', '1701009', '1701018', '1701037', '1901003'],
+    acompanantes: U.ACOMPANANTES_DEF.slice(),
     // Homologaciones puntuales que define el usuario: código → especialidad
     porCodigo: {},
   };
@@ -51,17 +52,8 @@
   const grupoDe = (codigo) => String(codigo || '').slice(0, 2);
   const conEdad = (edad) => edad != null && !isNaN(edad);
 
-  // Código principal de un acto: el primero del registro, saltando los que acompañan a la cirugía. La marca "(proc. aut.)"
-  // no sirve para esto: también la llevan cirugías mayores.
-  function codigoPrincipal(codigos, texto, reglas) {
-    const rg = reglasCon(reglas);
-    const cs = (codigos || []).map(String).filter(c => /^\d{7}$/.test(c));
-    const desc = {};
-    for (const m of String(texto || '').matchAll(/\[(\d{7})\]\s*([^[]*)/g)) if (!desc[m[1]]) desc[m[1]] = m[2].replace(/\s*\+\s*$/, '').trim();
-    const acompana = (c) => /^(22|04|07)/.test(c) || rg.acompanantes.includes(c);
-    const c = cs.find(c => !acompana(c)) || cs.find(c => !/^22/.test(c)) || '';
-    return { codigo: c, descripcion: desc[c] || '' };
-  }
+  // Código principal de un acto (ver ugcq_core.js), con los códigos acompañantes de las reglas del informe
+  const codigoPrincipal = (codigos, texto, reglas) => U.codigoPrincipal(codigos, texto, reglasCon(reglas).acompanantes);
 
   // Especialidad de una prestación. Devuelve {esp, regla} o null si el código no basta (sin grupo, o circuncisión sin edad)
   function especialidadPorPrestacion(codigo, descripcion, edad, reglas) {
@@ -189,20 +181,11 @@
       const kp = clavePaciente(s.run, s.nombre);
       const k = s.fecha + '|' + kp;
       const edad = edades.get(kp);
-      let auto = especialidadPorPrestacion(s.codigo && (String(s.codigo).match(/\d{7}/) || [''])[0], s.intervencion, edad, rg);
-      const codigo = (String(s.codigo || '').match(/\d{7}/) || [''])[0];
-      const base = { fecha: s.fecha, dia: Number(s.fecha.slice(8, 10)), codigo, intervencion: s.intervencion, edad,
-        causal: [s.categoria, s.descripcion].filter(Boolean).join(' / '), agendamiento: s.agendamientoTxt, clase: s.intervTxt,
-        archivo: s.archivo, fila: s.filaArchivo };
-      const descartar = (motivo) => noCuentan.push(Object.assign({ id: s.id, tipo: 'SUSPENDIDA', motivo, esp: auto ? auto.esp : 'SIN' }, base));
-      if (s.interv !== 'MAYOR' && s.interv !== '?') { descartar(`No es cirugía mayor (${s.intervTxt || 'sin clase'})`); continue; }
-      if (s.agend !== 'NORMAL') { descartar(`Agendamiento ${s.agendamientoTxt || '?'} (no directo)`); continue; }
-      if (!U.diaHabil(s.fecha, opciones)) { descartar('Día no hábil (fin de semana o feriado)' + (s.descripcion ? '' : ', sin causal')); continue; }
-      const t = tablaDia.get(k);
-      if (t && t.hora && U.enHorarioHabil(s.fecha, t.hora, opciones) === false) { descartar(`Programado fuera de horario institucional (${t.hora})`); continue; }
-      if (electivaDia.has(k)) { descartar('Se operó de forma electiva ese mismo día: cuenta como realizada'); continue; }
-      if (susVistas.has(k)) { descartar('Segunda suspensión del mismo paciente el mismo día'); continue; }
-      susVistas.add(k);
+      // Código propuesto (aunque venga escrito con puntos o guiones: "12.02.023")
+      const codigos = U.codigosDeTexto(s.codigo);
+      const codigo = codigos.find(U.defineEspecialidad) || codigos[0] || '';
+      const auto = especialidadPorPrestacion(codigo, s.intervencion, edad, rg);
+      // Especialidad: la del código propuesto; si no basta, el equipo del cirujano que lo operó otro día
       let esp, regla;
       if (auto) { esp = auto.esp; regla = auto.regla + ' (código propuesto)'; }
       else {
@@ -212,7 +195,24 @@
         else if (circ) { esp = rg.circuncision.mayor; regla = 'circuncisión sin edad conocida: se asume adulto (revisar)'; }
         else { esp = 'SIN'; regla = 'sin código reconocible'; }
       }
-      const ev = evento(Object.assign({ id: s.id, tipo: 'SUSPENDIDA', esp, regla, horaDesconocida: !(t && t.hora) }, base));
+      const base = { fecha: s.fecha, dia: Number(s.fecha.slice(8, 10)), codigo, intervencion: s.intervencion, edad,
+        causal: [s.categoria, s.descripcion].filter(Boolean).join(' / '), agendamiento: s.agendamientoTxt, clase: s.intervTxt,
+        archivo: s.archivo, fila: s.filaArchivo };
+      const descartar = (motivo) => noCuentan.push(Object.assign({ id: s.id, tipo: 'SUSPENDIDA', motivo, esp }, base));
+      if (s.interv !== 'MAYOR' && s.interv !== '?') { descartar(`No es cirugía mayor (${s.intervTxt || 'sin clase'})`); continue; }
+      // Los "Electivo Condicional" de las especialidades en que cuentan (oftalmología) son programados: también al suspenderse
+      const condComoDirecto = s.agend === 'CONDICIONAL' && rg.condicionalesCuentan.includes(esp);
+      if (s.agend !== 'NORMAL' && !condComoDirecto) {
+        descartar(`Agendamiento ${s.agendamientoTxt || '?'} (no directo${s.agend === 'CONDICIONAL' && esp === 'SIN' ? '; sin especialidad reconocible: si era de oftalmología, revisa' : ''})`);
+        continue;
+      }
+      if (!U.diaHabil(s.fecha, opciones)) { descartar('Día no hábil (fin de semana o feriado)' + (s.descripcion ? '' : ', sin causal')); continue; }
+      const t = tablaDia.get(k);
+      if (t && t.hora && U.enHorarioHabil(s.fecha, t.hora, opciones) === false) { descartar(`Programado fuera de horario institucional (${t.hora})`); continue; }
+      if (electivaDia.has(k)) { descartar('Se operó de forma electiva ese mismo día: cuenta como realizada'); continue; }
+      if (susVistas.has(k)) { descartar('Segunda suspensión del mismo paciente el mismo día'); continue; }
+      susVistas.add(k);
+      const ev = evento(Object.assign({ id: s.id, tipo: 'SUSPENDIDA', esp, regla, condicional: s.agend === 'CONDICIONAL', horaDesconocida: !(t && t.hora) }, base));
       if (/revisar/.test(regla) || esp === 'SIN') { ev.revisar = true; ev.motivoRevisar = esp === 'SIN' ? 'sin especialidad: elegir a mano' : 'edad desconocida'; }
       eventos.push(ev);
     }
@@ -264,6 +264,11 @@
       } else avisos.push(`${donde}: la observación menciona una suspensión (sin fecha; puede ser de un mes anterior) que no está en el informe de suspensiones.`);
     }
 
+    const sinHora = eventos.filter(ev => ev.tipo === 'SUSPENDIDA' && !ev.excluido && ev.horaDesconocida).length;
+    if (sinHora) {
+      avisos.push(`${sinHora} suspensi${sinHora > 1 ? 'ones contadas' : 'ón contada'} sin hora programada conocida (el paciente no figura en la tabla cargada): ` +
+        'se asumió horario hábil. Si alguna era fuera de horario, márcala "No contar" en el detalle.');
+    }
     if (!enc.length) avisos.push('No hay registro de intervenciones de este mes: las realizadas quedan en 0.');
     if (!sus.length) avisos.push('No hay suspensiones de este mes en los informes cargados: revisa que el informe cubra todo el mes.');
     // Último día del mes con datos (registro o suspensiones): la planilla se llena hasta ese día si el mes está en curso

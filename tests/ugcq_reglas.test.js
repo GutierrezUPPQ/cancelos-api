@@ -589,3 +589,203 @@ test('Columnas "Cx" sin códigos conocidos: "Realizada" a mano o export sin colu
   const r3 = U.cotejarDia(MAR, fuentes({ enc: [{ fecha: D_MAR, pab: 'Pabellón 1', tipoCx: 'Urgencia', nombre: 'B DOS', run: run(11000002), tipo: 'Procedimiento', mayor: 1, proc: 1 }] }), { conf });
   assert.ok(r3.encuentros[0].avisos.some(a => /trae 1 código de cirugía mayor: revisar/.test(a)), JSON.stringify(r3.encuentros[0].avisos));
 });
+
+// ═══════════════ Pedido del servicio (diciembre 2026) ═══════════════
+// 1) Las suspensiones fuera de horario hábil no entran al indicador; sin hora conocida, se indica a mano
+// 2) Oftalmología: sus "Electivo Condicional" (operativos de fin de semana) se cuentan como programados
+const RT2 = run(15234567);
+const FACO = (o) => Object.assign({ pab: 'Pabellón 3', tipoCx: 'Electivo Condicional', codigos: '1202023\n2201001',
+  interv: '[1202023] FACOERESIS CON LIO + [2201001] ANESTESIA', esp: 'OFTALMOLOGIA' }, o);
+const tablaOft = (fecha, nombre, rn, hora, op = 'FACOERESIS CON LIO (1202023)') =>
+  filaTabla({ fecha, nombre, run: rn, hora, agend: 'CONDICIONAL', pab: 'Pabellón 3', op });
+
+test('Oftalmología: operativo de fin de semana en Electivo Condicional cuenta como programado', () => {
+  const f = fuentes({
+    tabla: [tablaOft(SAB, 'ANA SOTO PEREZ', RT2, '08:00'), tablaOft(SAB, 'LUIS ROJAS DIAZ', run(9876543), '09:00'), tablaOft(SAB, 'EVA MORA LARA', run(7654321), '10:00')],
+    enc: [FACO({ fecha: D_SAB, nombre: 'ANA SOTO PEREZ', run: RT2, hora: '08:10' }), FACO({ fecha: D_SAB, nombre: 'LUIS ROJAS DIAZ', run: run(9876543), hora: '09:05' })],
+    // Suspensión del operativo como la registra SITGEQ: condicional y sin causal
+    sus: [{ fecha: D_SAB, nombre: 'EVA MORA LARA', run: run(7654321), agend: 'CONDICIONAL', cat: '', desc: '', codigo: '1202023', interv: 'FACOERESIS' }],
+  });
+  const r = U.cotejarDia(SAB, f, {});
+  const c = r.conteos;
+  assert.deepEqual({ prog: c.programados, cond: c.condicionales, progR: c.progRealizadas, condR: c.condRealizadas, susp: c.suspendidos, habiles: c.programadosHabiles, pct: c.pctSuspendidos },
+    { prog: 3, cond: 0, progR: 2, condR: 0, susp: 0, habiles: 0, pct: 0 });
+  assert.equal(c.totalMayoresElectivas, 2);
+  assert.deepEqual(r.pendientes, []);
+  assert.equal(r.gestion.oftalmoComoProgramados, 3);
+  assert.deepEqual([r.gestion.suspFueraHorario, r.gestion.suspCondicionales], [1, 0], 'suspendido en fin de semana: no va al indicador');
+  assert.ok(r.controles.every(x => x.ok), JSON.stringify(r.controles.filter(x => !x.ok)));
+  const ana = pac(r, 'ANA SOTO PEREZ');
+  assert.deepEqual([ana.agendTabla, ana.agend, ana.oftalmoProgramado], ['CONDICIONAL', 'NORMAL', true]);
+  assert.ok(ana.avisos.some(a => a === 'Oftalmología (código 1202023 del registro de pabellón): Electivo Condicional que se cuenta como programado'), JSON.stringify(ana.avisos));
+  assert.ok(!ana.avisos.some(a => /Manda la tabla/.test(a)), 'no avisa diferencia de agendamiento tabla/SITGEQ');
+  assert.equal(pac(r, 'EVA MORA LARA').oftalmoPor, 'código 1202023 de la suspensión');
+  // Antes (regla desactivada) eran 3 condicionales y 2 condicionales realizadas
+  const no = U.cotejarDia(SAB, f, {}, { oftalmoComoProgramado: 'no' }).conteos;
+  assert.deepEqual([no.programados, no.condicionales, no.progRealizadas, no.condRealizadas], [0, 3, 0, 2]);
+});
+
+test('Oftalmología condicional en día hábil: si se suspende en horario hábil, va al indicador', () => {
+  const f = fuentes({
+    tabla: [tablaOft(MAR, 'ANA SOTO PEREZ', RT2, '09:00', 'VITRECTOMIA (1202056)'),
+      filaTabla({ fecha: MAR, nombre: 'LUIS ROJAS DIAZ', run: run(9876543), hora: '11:00', agend: 'CONDICIONAL', op: 'HERNIOPLASTIA (1802010)' })],
+    enc: [{ fecha: D_MAR, pab: 'Pabellón 2', tipoCx: 'Electivo Condicional', nombre: 'LUIS ROJAS DIAZ', run: run(9876543), hora: '11:10', codigos: '1802010\n2201001' }],
+    sus: [{ fecha: D_MAR, nombre: 'ANA SOTO PEREZ', run: RT2, agend: 'CONDICIONAL', desc: 'Rechaza operación', codigo: '1202056' }],
+  });
+  const r = U.cotejarDia(MAR, f, {});
+  const c = r.conteos;
+  // ANA (oftalmología) es programada y su suspensión va al indicador; LUIS (cirugía general) sigue condicional
+  assert.deepEqual([c.programados, c.condicionales, c.suspendidos, c.condRealizadas, c.programadosHabiles, c.pctSuspendidos], [1, 1, 1, 1, 1, 100]);
+  assert.deepEqual(r.causas, { [col('(Paciente) Rechaza operación')]: 1 });
+  assert.equal(pac(r, 'LUIS ROJAS DIAZ').oftalmo, false);
+  assert.ok(r.controles.every(x => x.ok), JSON.stringify(r.controles.filter(x => !x.ok)));
+  // Un valor guardado que no es "no" se trata como la regla por defecto
+  const otro = U.cotejarDia(MAR, f, {}, { oftalmoComoProgramado: 'inhabil' }).conteos;
+  assert.deepEqual([otro.programados, otro.condicionales, otro.suspendidos], [1, 1, 1]);
+});
+
+test('Oftalmología: se reconoce por código, especialidad de SITGEQ o nombre de la cirugía', () => {
+  const uno = (o) => pac(U.cotejarDia(SAB, fuentes(Object.assign({ tabla: [tablaOft(SAB, 'ANA SOTO PEREZ', RT2, '08:00', o.op || 'Cirugía X')] }, o.f || {})), { conf }), 'ANA SOTO PEREZ');
+  assert.equal(uno({ op: 'FACOERESIS CON LIO (1202023)' }).oftalmoPor, 'código 1202023 de la tabla');
+  assert.equal(uno({ op: 'PTERIGION OJO DERECHO' }).oftalmoPor, 'nombre de la cirugía');
+  assert.equal(uno({ op: 'DESPRENDIMIENTO DE RETINA' }).oftalmo, true);
+  assert.equal(uno({ op: 'LIBERACION DE RETINACULO FLEXOR' }).oftalmo, false, 'retináculo no es retina');
+  assert.equal(uno({ op: 'HERNIOPLASTIA (1802010)' }).oftalmo, false);
+  // Lo registrado en pabellón manda sobre la tabla
+  const reg = uno({ op: 'FACOERESIS (1202023)', f: { enc: [{ fecha: D_SAB, pab: 'Pabellón 2', tipoCx: 'Electivo Condicional', nombre: 'ANA SOTO PEREZ', run: RT2, hora: '09:00', codigos: '2201001\n1802010' }] } });
+  assert.deepEqual([reg.oftalmo, reg.oftalmoPor, reg.agend], [false, 'código 1802010 del registro de pabellón', 'CONDICIONAL']);
+  // Sin código de la cirugía (solo el de anestesia): la especialidad que registra SITGEQ
+  const esp = uno({ f: { enc: [{ fecha: D_SAB, pab: 'Pabellón 3', tipoCx: 'Electivo Condicional', nombre: 'ANA SOTO PEREZ', run: RT2, codigos: '2201001', esp: 'OFTALMOLOGIA' }] } });
+  assert.deepEqual([esp.oftalmo, esp.oftalmoPor, esp.agend], [true, 'especialidad registrada en SITGEQ', 'NORMAL']);
+});
+
+test('Oftalmología: el agendamiento se puede devolver a condicional a mano; sin registro queda pendiente como programado', () => {
+  const f = fuentes({ tabla: [tablaOft(SAB, 'ANA SOTO PEREZ', RT2, '08:00')], enc: [] });
+  const r = U.cotejarDia(SAB, f, { conf });
+  const ana = pac(r, 'ANA SOTO PEREZ');
+  assert.equal(ana.estado, 'SIN_REGISTRO');
+  assert.deepEqual(pendientesDe(r, 'estado').map(x => x.texto), ['Programado sin cirugía ni suspensión en SITGEQ: indicar qué pasó (oftalmología condicional contada como programado)']);
+  // Marcada "Suspendida": fin de semana, fuera de horario, no pide causal ni va al indicador
+  const s = U.cotejarDia(SAB, f, { conf, pac: { [ana.id]: { estado: 'SUSPENDIDA' } } });
+  assert.deepEqual([s.conteos.programados, s.conteos.suspendidos, s.pendientes.length, s.gestion.suspFueraHorario], [1, 0, 0, 1]);
+  // Devuelta a condicional a mano: condicional no operado, sin pendiente
+  const cond = U.cotejarDia(SAB, f, { conf, pac: { [ana.id]: { agend: 'CONDICIONAL' } } });
+  assert.deepEqual([cond.conteos.programados, cond.conteos.condicionales, cond.pendientes.length, pac(cond, 'ANA SOTO PEREZ').estado], [0, 1, 0, 'NO_REALIZADA']);
+  assert.ok(!pac(cond, 'ANA SOTO PEREZ').avisos.some(a => /se cuenta como programado/.test(a)));
+});
+
+test('Suspensión sin hora conocida (no figura en la tabla): queda pendiente indicar si era en horario hábil', () => {
+  const f = fuentes({ tabla: [filaTabla({ fecha: MAR, nombre: 'LUIS ROJAS DIAZ', run: run(9876543), hora: '08:00' })],
+    enc: [{ fecha: D_MAR, pab: 'Pabellón 2', nombre: 'LUIS ROJAS DIAZ', run: run(9876543), hora: '08:10' }],
+    sus: [{ fecha: D_MAR, nombre: 'ANA SOTO PEREZ', run: RT2, desc: 'Rechaza operación' }] });
+  const r = U.cotejarDia(MAR, f, {});
+  assert.equal(pendientesDe(r, 'horario').length, 1);
+  assert.equal(r.conteos.suspendidos, 1, 'mientras no se decide, se asume horario hábil');
+  const ana = pac(r, 'ANA SOTO PEREZ');
+  assert.equal(ana.habilAuto, null);
+  const fuera = U.cotejarDia(MAR, f, { pac: { [ana.id]: { horario: 'FUERA' } } });
+  assert.deepEqual([fuera.conteos.programados, fuera.conteos.programadosHabiles, fuera.conteos.suspendidos, fuera.conteos.pctSuspendidos, fuera.pendientes.length], [2, 1, 0, 0, 0]);
+  assert.equal(fuera.gestion.suspFueraHorario, 1);
+  assert.match(pac(fuera, 'ANA SOTO PEREZ').motivoNoUGCQ, /fuera de horario/);
+  assert.ok(pac(fuera, 'ANA SOTO PEREZ').avisos.includes('Horario indicado a mano: fuera de horario hábil'));
+  assert.ok(fuera.controles.every(x => x.ok), JSON.stringify(fuera.controles.filter(x => !x.ok)));
+  const habil = U.cotejarDia(MAR, f, { pac: { [ana.id]: { horario: 'HABIL' } } });
+  assert.deepEqual([habil.conteos.suspendidos, habil.conteos.pctSuspendidos, habil.pendientes.length], [1, 50, 0]);
+  // La hora de la tabla también se puede corregir a mano (p. ej., venía mal digitada)
+  const t = fuentes({ tabla: [filaTabla({ fecha: MAR, nombre: 'ANA SOTO PEREZ', run: RT2, hora: '18:30' })], sus: [{ fecha: D_MAR, nombre: 'ANA SOTO PEREZ', run: RT2, desc: 'Rechaza operación' }] });
+  const t0 = U.cotejarDia(MAR, t, { conf });
+  const anaT = pac(t0, 'ANA SOTO PEREZ');
+  assert.deepEqual([t0.conteos.suspendidos, anaT.habilAuto], [0, false]);
+  assert.equal(U.cotejarDia(MAR, t, { conf, pac: { [anaT.id]: { horario: 'HABIL' } } }).conteos.suspendidos, 1);
+  // En fin de semana no se pregunta ni se puede marcar hábil
+  const sab = fuentes({ sus: [{ fecha: D_SAB, nombre: 'ANA SOTO PEREZ', run: RT2, desc: 'Rechaza operación' }] });
+  const s0 = U.cotejarDia(SAB, sab, { conf });
+  assert.equal(pendientesDe(s0, 'horario').length, 0);
+  const anaS = pac(s0, 'ANA SOTO PEREZ');
+  assert.equal(U.cotejarDia(SAB, sab, { conf, pac: { [anaS.id]: { horario: 'HABIL' } } }).conteos.suspendidos, 0);
+  // Una decisión de horario que ya no calza con nadie (otro export) queda como huérfana
+  const huerf = U.cotejarDia(MAR, f, { pac: { 'S:R:99999999': { horario: 'FUERA' } } });
+  assert.equal(pendientesDe(huerf, 'huerfana').length, 1);
+});
+
+test('Horario hábil: programada a las 17:00 (16:00 el viernes) ya es fuera de horario', () => {
+  assert.equal(diaConSuspension(MAR, D_MAR, '17:00').conteos.suspendidos, 0);
+  assert.equal(diaConSuspension(MAR, D_MAR, '16:59').conteos.suspendidos, 1);
+  assert.equal(diaConSuspension(VIE, D_VIE, '16:00').conteos.suspendidos, 0);
+  assert.equal(diaConSuspension(VIE, D_VIE, '15:59').conteos.suspendidos, 1);
+  assert.equal(diaConSuspension(MAR, D_MAR, '07:59').conteos.suspendidos, 0);
+  assert.equal(diaConSuspension(MAR, D_MAR, '08:00').conteos.suspendidos, 1);
+});
+
+// ═══════════════ Revisión de la v1.6: fuentes de la especialidad, avisos y decisiones a mano ═══════════════
+const resumenOft = (r, nombre) => { const p = pac(r, nombre); return [p.oftalmo, p.oftalmoPor, p.agend]; };
+
+test('Oftalmología: con dos suspensiones manda la que define el estado (no el orden del archivo)', () => {
+  const tabla = [filaTabla({ fecha: MAR, nombre: 'ANA SOTO PEREZ', run: RT2, hora: '10:00', agend: 'CONDICIONAL' })];
+  const proc = { fecha: D_MAR, nombre: 'ANA SOTO PEREZ', run: RT2, agend: 'CONDICIONAL', clase: 'Procedimiento', codigo: '1202100', desc: 'Rechaza operación' };
+  const mayor = { fecha: D_MAR, nombre: 'ANA SOTO PEREZ', run: RT2, agend: 'CONDICIONAL', clase: 'Cirugía Mayor', codigo: '1802003', desc: 'Rechaza operación' };
+  const a = U.cotejarDia(MAR, fuentes({ tabla, sus: [proc, mayor] }), { conf }), b = U.cotejarDia(MAR, fuentes({ tabla, sus: [mayor, proc] }), { conf });
+  assert.deepEqual(a.conteos, b.conteos);
+  assert.deepEqual(resumenOft(a, 'ANA SOTO PEREZ'), [false, 'código 1802003 de la suspensión', 'CONDICIONAL']);
+  assert.deepEqual([a.conteos.programados, a.conteos.condicionales, a.conteos.suspendidos], [0, 1, 0]);
+  // Una suspensión con un código que no define especialidad (acompañante) no decide
+  const acomp = U.cotejarDia(MAR, fuentes({ tabla, sus: [Object.assign({}, mayor, { codigo: '1701009' }), Object.assign({}, mayor, { codigo: '12.02.023', clase: 'Procedimiento' })] }), { conf });
+  assert.deepEqual(resumenOft(acomp, 'ANA SOTO PEREZ'), [true, 'código 1202023 de la suspensión', 'NORMAL']);
+});
+
+test('Oftalmología: manda la cirugía del programado, no una urgencia del mismo día', () => {
+  const tabla = [tablaOft(SAB, 'ANA SOTO PEREZ', RT2, '09:00')];
+  const urg = { fecha: D_SAB, pab: 'Pabellón 1', tipoCx: 'Urgencia', nombre: 'ANA SOTO PEREZ', run: RT2, codigos: '1802081\n2201001' };
+  // Urgencia antes de la faco programada
+  const r1 = U.cotejarDia(SAB, fuentes({ tabla, enc: [Object.assign({}, urg, { hora: '07:00' }), FACO({ fecha: D_SAB, nombre: 'ANA SOTO PEREZ', run: RT2, hora: '10:00' })] }), { conf });
+  assert.deepEqual([r1.conteos.programados, r1.conteos.condicionales, r1.conteos.progRealizadas, r1.conteos.urgencias], [1, 0, 1, 1]);
+  assert.equal(pac(r1, 'ANA SOTO PEREZ').oftalmoPor, 'código 1202023 del registro de pabellón');
+  // Suspendida (faco) y después operada de urgencia de otra cosa: sigue siendo de oftalmología
+  const susFaco = { fecha: D_MAR, nombre: 'ANA SOTO PEREZ', run: RT2, agend: 'CONDICIONAL', cat: 'Paciente', desc: 'Patología aguda', codigo: '1202023' };
+  const r2 = U.cotejarDia(MAR, fuentes({ tabla: [tablaOft(MAR, 'ANA SOTO PEREZ', RT2, '10:00')], sus: [susFaco], enc: [Object.assign({}, urg, { fecha: D_MAR, hora: '20:00' })] }), { conf });
+  assert.deepEqual([r2.conteos.programados, r2.conteos.suspendidos, r2.conteos.urgencias], [1, 1, 1]);
+  assert.equal(pac(r2, 'ANA SOTO PEREZ').oftalmoPor, 'código 1202023 de la suspensión');
+});
+
+test('Oftalmología: códigos que no definen especialidad no cortan las demás fuentes', () => {
+  const tabla = [tablaOft(SAB, 'ANA SOTO PEREZ', RT2, '08:00')];
+  for (const codigos of ['0000000\n2201001', '0301001\n2201001', '1701009\n2201001', '0401009\n2201001']) {
+    const r = U.cotejarDia(SAB, fuentes({ tabla, enc: [FACO({ fecha: D_SAB, nombre: 'ANA SOTO PEREZ', run: RT2, hora: '08:10', codigos })] }), { conf });
+    assert.deepEqual(resumenOft(r, 'ANA SOTO PEREZ'), [true, 'código 1202023 de la tabla', 'NORMAL'], codigos);
+  }
+  // Un número cualquiera de 7 dígitos en la tabla (grupo sin especialidad) tampoco decide
+  const sic = U.cotejarDia(SAB, fuentes({ tabla: [tablaOft(SAB, 'ANA SOTO PEREZ', RT2, '08:00', 'FACOERESIS OD - SIC 0987654')] }), { conf });
+  assert.deepEqual(resumenOft(sic, 'ANA SOTO PEREZ'), [true, 'nombre de la cirugía', 'NORMAL']);
+  // Paciente que viene del informe de suspensiones: no se habla de "la tabla"
+  const solo = U.cotejarDia(MAR, fuentes({ tabla: [filaTabla({ fecha: MAR, nombre: 'LUIS ROJAS DIAZ', run: run(9876543), hora: '08:00' })],
+    sus: [{ fecha: D_MAR, nombre: 'ANA SOTO PEREZ', run: RT2, agend: 'CONDICIONAL', desc: 'Rechaza operación', codigo: '', interv: 'FACOERESIS (1202023)' }] }), { conf });
+  assert.deepEqual(resumenOft(solo, 'ANA SOTO PEREZ'), [true, 'nombre de la cirugía', 'NORMAL']);
+});
+
+test('Oftalmología por nombre: cirugías frecuentes sí; retináculo, evisceración abdominal o quistes no', () => {
+  const esOft = (op) => pac(U.cotejarDia(SAB, fuentes({ tabla: [tablaOft(SAB, 'ANA SOTO PEREZ', RT2, '08:00', op)] }), { conf }), 'ANA SOTO PEREZ').oftalmo;
+  for (const op of ['EECC + LIO OD', 'IMPLANTE LIO SECUNDARIO', 'BLEFAROPLASTIA SUPERIOR', 'PTOSIS PALPEBRAL OI', 'ENTROPION OD', 'EVISCERACION OJO DERECHO',
+    'TRASPLANTE DE CORNEA', 'QUERATOCONO: CROSS LINKING', 'MEMBRANA EPIRRETINAL', 'AGUJERO MACULAR', 'RETINOPEXIA NEUMATICA', 'SONDAJE VIA LAGRIMAL', 'TERIGION OD']) {
+    assert.equal(esOft(op), true, op);
+  }
+  for (const op of ['LIBERACION DE RETINACULO FLEXOR', 'CIERRE DE EVISCERACION', 'ENUCLEACION DE QUISTE MANDIBULAR', 'EXTIRPACION QUERATOSIS SEBORREICA', 'HERNIOPLASTIA']) {
+    assert.equal(esOft(op), false, op);
+  }
+});
+
+test('Aviso de horario solo cuando hay que decidirlo; agendamiento a mano con opción automática', () => {
+  // Condicional (no oftalmología) suspendido sin hora: no va al indicador, no se pregunta ni se avisa
+  const f = fuentes({ tabla: [filaTabla({ fecha: MAR, nombre: 'LUIS ROJAS DIAZ', run: run(9876543), hora: '08:00' })],
+    sus: [{ fecha: D_MAR, nombre: 'ANA SOTO PEREZ', run: RT2, agend: 'CONDICIONAL', desc: 'Rechaza operación', codigo: '1802003' }] });
+  const r = U.cotejarDia(MAR, f, { conf });
+  assert.equal(pendientesDe(r, 'horario').length, 0);
+  assert.ok(!pac(r, 'ANA SOTO PEREZ').avisos.some(a => /indica si la cirugía era en horario hábil/.test(a)), JSON.stringify(pac(r, 'ANA SOTO PEREZ').avisos));
+  // Oftalmología devuelta a condicional a mano: queda a la vista y vuelve a automático al borrar la decisión
+  const t = fuentes({ tabla: [tablaOft(SAB, 'ANA SOTO PEREZ', RT2, '08:00')], enc: [FACO({ fecha: D_SAB, nombre: 'ANA SOTO PEREZ', run: RT2, hora: '08:10' })] });
+  const id = pac(U.cotejarDia(SAB, t, { conf }), 'ANA SOTO PEREZ').id;
+  const cond = pac(U.cotejarDia(SAB, t, { conf, pac: { [id]: { agend: 'CONDICIONAL' } } }), 'ANA SOTO PEREZ');
+  assert.deepEqual([cond.agend, cond.agendAuto, cond.agendAjuste], ['CONDICIONAL', 'NORMAL', 'CONDICIONAL']);
+  assert.ok(cond.avisos.includes('Agendamiento fijado a mano: condicional (automático: programado)'), JSON.stringify(cond.avisos));
+  const auto = pac(U.cotejarDia(SAB, t, { conf, pac: { [id]: { agend: '' } } }), 'ANA SOTO PEREZ');
+  assert.deepEqual([auto.agend, auto.agendAjuste], ['NORMAL', '']);
+});

@@ -36,8 +36,8 @@ columnas **"Cx…" cuentan los códigos de cada acto quirúrgico**. Un acto con 
 
 | Columna UGCQ | Cómo se calcula |
 |---|---|
-| Pacientes Programados Cx Mayor Electiva | Pacientes de la tabla *Electivo Normal* (directa), cirugía mayor |
-| Pacientes Condicionales Cx Mayor Electiva | Pacientes de la tabla *Electivo Condicional* |
+| Pacientes Programados Cx Mayor Electiva | Pacientes de la tabla *Electivo Normal* (directa), cirugía mayor. **Oftalmología**: también sus *Electivo Condicional* (operativos de fin de semana) |
+| Pacientes Condicionales Cx Mayor Electiva | Pacientes de la tabla *Electivo Condicional* (sin oftalmología) |
 | Pacientes Suspendidos | **Cirugía mayor electiva directa programada en horario hábil** que se suspendió |
 | Porcentaje de Pacientes Suspendidos | suspendidos ÷ **programados en horario hábil** × 100, redondeado (los de fin de semana, feriado o fuera de horario se cuentan como programados, pero no entran al %) |
 | Programadas / Condicionales realizadas | **Códigos** de cirugía mayor del acto de cada programado / condicional operado ese día (1 si se marcó "Realizada" sin registro en SITGEQ) |
@@ -48,7 +48,17 @@ columnas **"Cx…" cuentan los códigos de cada acto quirúrgico**. Un acto con 
 | Total Realizado | mayores electivas + urgencias + menores + procedimientos |
 | Causales | Causal MINSAL de SITGEQ traducida a su columna UGCQ (los encabezados UGCQ vienen truncados a 63 bytes) |
 
-**Horario hábil**: lunes a jueves 08:00–17:00 y viernes 08:00–16:00, excepto feriados (Chile 2026–2027 incluidos).
+**Horario hábil** (por defecto): lunes a jueves 08:00–17:00 y viernes 08:00–16:00, excepto feriados (Chile 2026–2027 incluidos).
+Cuenta la hora programada en la tabla: a la hora de término (17:00; 16:00 el viernes) o después ya es fuera de horario, y esas suspensiones
+**no entran al indicador**. Si el suspendido no figura en la tabla o la tabla no trae la hora, queda **pendiente**: se indica
+a mano si era en horario hábil (también se puede corregir en la tabla de programados).
+
+**Oftalmología** (pedido del servicio, diciembre 2026): sus *Electivo Condicional* se cuentan como **programados**, no como
+condicionales; sus cirugías suman a *Programadas realizadas*. Se reconocen por el código de la prestación (grupo 12 del arancel:
+el del registro de pabellón, el de la suspensión o el de la tabla); sin código, por la especialidad de SITGEQ o el nombre de la
+cirugía, y manda el registro de la cirugía programada (no una urgencia del mismo día). Si se suspenden fuera de horario hábil
+(fines de semana) no van al indicador. En *Configuración y reglas* se puede desactivar; en la tabla de programados un paciente
+se puede volver a marcar condicional (y deshacerlo con "Automático").
 Todo es editable en *Configuración y reglas*. La hora que manda es la hora programada en la tabla.
 
 **No van a UGCQ** (se ven en *Gestión de pabellón*): suspensiones de condicionales, de cirugía menor o procedimiento,

@@ -184,3 +184,36 @@ test('Mensual: meses disponibles, valores y hoja de la planilla', () => {
   assert.deepEqual(hoja[36].slice(0, 3), ['TOTAL', 18, 5]);
   assert.equal(hoja[6][18], 2);
 });
+
+test('Mensual: suspensión de oftalmología en Electivo Condicional cuenta si fue en día y horario hábil', () => {
+  const f = {
+    encuentros: U.leerEncuentros([H.ENC_HDR, ...[enc(1, Object.assign({ fecha: '03-11-2026', cirujano: 'DR OFT', tipoCx: 'Electivo Condicional', minHabil: 0 }, cod('1202023', 'FACOERESIS')))].map(H.filaEnc)], 'e.xlsx'),
+    suspensiones: U.leerSuspensiones([H.SUS_HDR, ...[
+      sus(2, { fecha: '04-11-2026', codigo: '1202023', interv: 'FACOERESIS', agend: 'CONDICIONAL' }),   // miércoles: cuenta
+      sus(3, { fecha: '07-11-2026', codigo: '1202023', interv: 'FACOERESIS', agend: 'CONDICIONAL' }),   // sábado: no
+      sus(4, { fecha: '04-11-2026', codigo: '1802003', interv: 'COLECISTECTOMIA', agend: 'CONDICIONAL' }), // otra especialidad: no
+    ].map(H.filaSus)], 's.xlsx'),
+  };
+  const r = M.calcularMes(2026, 11, f);
+  assert.deepEqual([r.totales.OFT.prog, r.totales.OFT.susp, r.totales.ADU.susp], [2, 1, 0]);
+  assert.equal(r.eventos.find(e => e.tipo === 'SUSPENDIDA').condicional, true);
+  assert.deepEqual(r.noCuentan.filter(x => x.tipo === 'SUSPENDIDA').map(x => x.fecha.slice(8) + ' ' + x.motivo).sort(),
+    ['04 Agendamiento CONDICIONAL (no directo)', '07 Día no hábil (fin de semana o feriado)']);
+});
+
+test('Mensual: suspensión condicional sin código legible usa el equipo del cirujano; código con puntos; aviso de horas desconocidas', () => {
+  const f = {
+    encuentros: U.leerEncuentros([H.ENC_HDR, ...[enc(1, Object.assign({ fecha: '03-11-2026', cirujano: 'DR OFT' }, cod('1202023', 'FACOERESIS')))].map(H.filaEnc)], 'e.xlsx'),
+    suspensiones: U.leerSuspensiones([H.SUS_HDR, ...[
+      sus(1, { fecha: '10-11-2026', codigo: '', interv: 'FACOERESIS', agend: 'CONDICIONAL' }),        // sin código: equipo del cirujano (oftalmología)
+      sus(2, { fecha: '11-11-2026', codigo: '12.02.023', interv: 'FACOERESIS', agend: 'CONDICIONAL' }), // código con puntos
+      sus(3, { fecha: '12-11-2026', codigo: '', interv: 'CIRUGIA', agend: 'CONDICIONAL' }),            // sin nada: no se cuenta y se explica
+    ].map(H.filaSus)], 's.xlsx'),
+  };
+  const r = M.calcularMes(2026, 11, f);
+  assert.deepEqual([r.totales.OFT.prog, r.totales.OFT.susp], [3, 2]);
+  assert.deepEqual(r.eventos.filter(e => e.tipo === 'SUSPENDIDA').map(e => e.regla).sort(),
+    ['código 1202023 (grupo 12) (código propuesto)', 'equipo del cirujano que lo operó otro día']);
+  assert.deepEqual(r.noCuentan.map(x => x.motivo), ['Agendamiento CONDICIONAL (no directo; sin especialidad reconocible: si era de oftalmología, revisa)']);
+  assert.ok(r.avisos.some(a => a.startsWith('2 suspensiones contadas sin hora programada conocida')), JSON.stringify(r.avisos));
+});
