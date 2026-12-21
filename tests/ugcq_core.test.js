@@ -159,8 +159,11 @@ test('Cotejo automático: conteos UGCQ del día', () => {
     progRealizadasPac: 3, condRealizadasPac: 1,   // pacientes operados (las columnas "Cx" cuentan códigos: aquí, 1 por acto)
   });
   assert.deepEqual(r.causas, { [col('(Paciente) No se presenta / No se ubica')]: 1, [col('(Unidades de apoyo logístico) Instrumental incompleto o no dis')]: 1 });
-  // Pendientes: Vera (sin registro), la causal desconocida y el Pabellón 3, que no tiene tabla
-  assert.deepEqual(r.pendientes.map(x => x.tipo).sort(), ['causal', 'estado', 'pabellon']);
+  // Pendientes: Vera (sin registro), la causal desconocida, el Pabellón 3 (no tiene tabla) y el horario de los
+  // 2 suspendidos que no figuran en la tabla (sin hora conocida: solo van al indicador si eran en horario hábil)
+  assert.deepEqual(r.pendientes.map(x => x.tipo).sort(), ['causal', 'estado', 'horario', 'horario', 'pabellon']);
+  assert.deepEqual(r.pendientes.filter(x => x.tipo === 'horario').map(x => r.pacientes.find(p => p.id === x.pacienteId).nombre).sort(),
+    ['PACIENTE SUSP MAYOR', 'PACIENTE SUSP RARO']);
   assert.equal(pac(r, '12345678-5').estado, 'SIN_REGISTRO');
   assert.ok(pac(r, '12345678-5').avisos.some(a => a.includes('18-03-2026')), 'pista: operado otro día');
   assert.equal(pac(r, '7654321-6').estado, 'NO_REALIZADA'); // condicional no operado: no es suspensión
@@ -176,9 +179,11 @@ test('Cotejo automático: conteos UGCQ del día', () => {
 test('Cotejo con decisiones manuales: queda listo y cuadra', () => {
   const sinReg = U.cotejarDia(DIA, fuentes, {}).pacientes.find(p => p.run === '12345678-5');
   const raro = U.cotejarDia(DIA, fuentes, {}).pacientes.find(p => p.nombre === 'PACIENTE SUSP RARO');
+  const mayor = U.cotejarDia(DIA, fuentes, {}).pacientes.find(p => p.nombre === 'PACIENTE SUSP MAYOR');
   const ajustes = { pac: {
     [sinReg.id]: { estado: 'SUSPENDIDA', causalCol: col('(Paciente) Rechaza operación') },
-    [raro.id]: { causalCol: col('(otros) otros') },
+    [raro.id]: { causalCol: col('(otros) otros'), horario: 'HABIL' },
+    [mayor.id]: { horario: 'HABIL' },
   }, enc: {}, conf: { 'pab:3': true } };
   const r = U.cotejarDia(DIA, fuentes, ajustes);
   assert.equal(r.pendientes.length, 0);
@@ -186,6 +191,13 @@ test('Cotejo con decisiones manuales: queda listo y cuadra', () => {
   assert.equal(r.conteos.pctSuspendidos, 57);
   assert.ok(r.controles.every(c => c.ok), JSON.stringify(r.controles));
   assert.equal(Object.values(r.causas).reduce((a, b) => a + b, 0), 4);
+  // Si uno de ellos era fuera de horario hábil, sale del indicador (queda en gestión) y del denominador del %
+  ajustes.pac[mayor.id] = { horario: 'FUERA' };
+  const r2 = U.cotejarDia(DIA, fuentes, ajustes);
+  assert.equal(r2.pendientes.length, 0);
+  assert.deepEqual([r2.conteos.programados, r2.conteos.programadosHabiles, r2.conteos.suspendidos, r2.conteos.pctSuspendidos], [7, 6, 3, 50]);
+  assert.equal(r2.gestion.suspFueraHorario, 1);
+  assert.ok(r2.controles.every(c => c.ok), JSON.stringify(r2.controles));
 });
 
 test('Cotejo: "no contar" un programado pasa su cirugía a agregada', () => {

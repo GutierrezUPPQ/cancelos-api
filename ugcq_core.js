@@ -300,6 +300,8 @@
     // La categoría de SITGEQ puede venir en plural o con otro largo ("Pacientes", "Equipo Quirúrgico")
     let delaCat = CAUSAS.filter(x => x.cat === c);
     if (!delaCat.length && c) delaCat = CAUSAS.filter(x => x.cat && (c.startsWith(x.cat) || x.cat.startsWith(c)));
+    // "Atribuidas al paciente", "Causas del equipo quirúrgico"…: la categoría viene dentro del texto
+    if (!delaCat.length && c) delaCat = CAUSAS.filter(x => x.cat && (' ' + c + ' ').includes(' ' + x.cat + ' '));
     const buscar = (pool) => {
       const exacta = pool.find(x => x.desc === d);
       if (exacta) return { causa: exacta, tipo: 'exacta' };
@@ -307,11 +309,13 @@
         .sort((a, b) => b.desc.length - a.desc.length);
       if (pref.length) return { causa: pref[0], tipo: pref[0].truncada ? 'exacta' : 'parcial' };
       const td = new Set(d.split(' '));
+      // Los encabezados UGCQ vienen truncados ("…de Técnico de enfe"): una palabra cortada calza con la completa
+      const igual = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));
       let mejor = null, mejorSim = 0;
       for (const x of pool) {
         const tx = new Set(x.desc.split(' '));
-        const inter = [...tx].filter(t => td.has(t)).length;
-        const sim = inter / new Set([...tx, ...td]).size;
+        const inter = [...tx].filter(t => [...td].some(u => igual(t, u))).length;
+        const sim = inter / (tx.size + td.size - inter);
         if (sim > mejorSim) { mejorSim = sim; mejor = x; }
       }
       return mejorSim >= 0.6 ? { causa: mejor, tipo: 'sugerida' } : null;
@@ -430,6 +434,8 @@
     return regs;
   }
 
+  const numeroONulo = (v) => { const t = String(v == null ? '' : v).trim().replace(',', '.'); const n = Number(t); return t !== '' && isFinite(n) ? n : null; };
+
   function leerEncuentros(aoa, archivo) {
     const h = filaEncabezado(aoa, ['fecha intervencion', 'tipo de cirugia']);
     if (h < 0) throw new Error('No encontré los encabezados del export de encuentros quirúrgicos.');
@@ -441,6 +447,8 @@
       tipo: ['tipo'], mayor: ['cirugia mayor'], menor: ['cirugia menor'], proc: ['procedimiento'],
       codigos: ['codigos intervencion', 'codigo intervencion', 'codigos'],
       cma: ['cma'], protocolo: ['protocolo'], horaQx: ['hora ingreso quirofano'], horaIQ: ['hora inicio iq'],
+      cirujano: ['medico cirujano', 'cirujano'], edad: ['edad'],
+      minHabil: ['tiempo habil (minutos)'], minNoHabil: ['tiempo no habil (minutos)'],
     });
     // UGCQ cuenta cirugías menores y procedimientos por código (incluidos los de anestesia)
     const conCodigos = ix.menor >= 0 && ix.proc >= 0;
@@ -468,6 +476,10 @@
         nombre: celdaTexto(g(f, 'nombre')), run: celdaTexto(g(f, 'run')),
         hora: horaTexto(g(f, 'horaQx')) || horaTexto(g(f, 'horaIQ')),
         cma: celdaTexto(g(f, 'cma')),
+        // Para el informe mensual por especialidad
+        cirujano: celdaTexto(g(f, 'cirujano')), edad: numeroONulo(g(f, 'edad')),
+        minHabil: numeroONulo(g(f, 'minHabil')), minNoHabil: numeroONulo(g(f, 'minNoHabil')),
+        realizadaTxt: realizada, propuestaTxt: celdaTexto(g(f, 'propuesta')),
       });
     }
     // El id no usa la hora ni la intervención realizada: SITGEQ las completa durante el día y las decisiones deben
@@ -563,6 +575,24 @@
     return h < 24 && mm < 60 ? String(h).padStart(2, '0') + ':' + m[2] : '';
   }
   const seccionTexto = (s) => String(s).trim().replace(/^PABELL[ÓO]N/i, 'Pabellón');
+  // Celda Hora: en la tabla de varios días la hora viene debajo de la fecha y a veces pegada al año ("2026 08:00")
+  const horaCelda = (s) => horaDe(String(s).trim().replace(/^(?:\d{1,2}[-/.]\d{1,2}[-/.])?\d{4}\s+(?=\d{1,2}[:.]\d{2}(?!\d))/, ''));
+  // Celda Edad: solo el número (con "años"/"meses" a lo más); el resto es texto del diagnóstico que cayó en esa columna
+  const ES_EDAD = /^\d{1,3}(?:\s*(?:años?|a\.?|meses?|m\.?|d[ií]as?|d\.?))?$/i;
+  const numeroCelda = (t) => { const n = parseInt(t, 10); return isNaN(n) ? null : n; };
+  // Posición de las marcas "Fecha:" del documento: a la izquierda del centro del rótulo "Pabellón" del encabezado
+  // (así no se confunden con una observación que empiece con "FECHA:")
+  function limiteMarcaFecha(paginas) {
+    for (const pag of paginas) {
+      const items = (pag.items || []).filter(it => it && String(it.str).trim() !== '');
+      for (const it of items) {
+        if (norm(it.str) !== 'pabellon' || !(Number(it.w) > 0)) continue;
+        const misma = items.filter(o => Math.abs(Number(o.y) - Number(it.y)) < Number(it.w) * 0.1);
+        if (misma.some(o => norm(o.str) === 'hora') && misma.some(o => norm(o.str) === 'run')) return Number(it.x) + Number(it.w) / 2;
+      }
+    }
+    return Infinity;
+  }
 
   // Distancia típica entre líneas de una misma celda; se mide en la página para tolerar otra escala.
   // 1º: en el encabezado (rótulos de dos líneas: "Ayud./2", "Tiempo/Ocupación"); 2º: lo más frecuente en la página
@@ -622,9 +652,12 @@
   }
 
   function parsearTablaPDF(paginas, archivo) {
-    const res = { archivo: archivo || 'tabla.pdf', fecha: null, filas: [], avisos: [] };
+    const res = { archivo: archivo || 'tabla.pdf', fecha: null, fechas: [], filas: [], avisos: [] };
     let columnas = null;   // se heredan si una página no repite el encabezado
     let seccion = '';
+    // Tabla de varios días (la del período): cada "Fecha: dd-mm-aaaa" abre el día de las filas que le siguen
+    const limFecha = limiteMarcaFecha(paginas);
+    let fechaVigente = null, primeraFecha = null;
     let trozoPendiente = null; // parte de una fila cortada al pie de una página (sin hora ni RUN)
     let pasoPrevio = 0;
 
@@ -637,12 +670,15 @@
       else if (nAg && !nAg.includes('electivo') && !nAg.includes('normal') && !nAg.includes('directo')) agend = 'OTRO';
       else if (!nAg && /^s/.test(norm(condTxt))) agend = 'CONDICIONAL';
       const runTxt = txt('run', '');
+      const pabTxt = txt('pabellon');
+      const edadM = txt('edad').match(/(?:^|\D)(\d{1,3})(?!\d)/);
       const fila = {
-        pagina, pabellon: txt('pabellon') || sec, hora: (celdas.hora || []).map(horaDe).find(Boolean) || '',
-        nombre: txt('nombre'), run: runTxt, edad: parseInt(txt('edad'), 10) || null,
+        // La celda Pabellón de la última fila de una página puede quedar sin su número: manda el título de la sección
+        pagina, pabellon: /^(?:pabellon)?$/.test(norm(pabTxt)) ? (sec || pabTxt) : pabTxt, hora: (celdas.hora || []).map(horaCelda).find(Boolean) || '',
+        nombre: txt('nombre'), run: runTxt, edad: edadM ? Number(edadM[1]) : null,
         diagnostico: txt('diagnostico'), operacion: txt('operacion'), cirujano: txt('cirujano'),
         ayudantes: [txt('ayud1'), txt('ayud2')].filter(v => v && v !== '-'),
-        anestesista: txt('anest'), tipoAnestesia: txt('tipoAnest'), ges: txt('ges'), tiempo: parseInt(txt('tiempo'), 10) || null,
+        anestesista: txt('anest'), tipoAnestesia: txt('tipoAnest'), ges: txt('ges'), tiempo: numeroCelda(txt('tiempo')),
         condicionalidad: condTxt, agendamiento: agTxt, agend, obs: obs || '', avisos: [],
       };
       if (condTxt && agTxt && /^s/.test(norm(condTxt)) !== (agend === 'CONDICIONAL')) {
@@ -657,10 +693,14 @@
     };
     const celdasDe = (grupo) => {
       const celdas = {};
-      for (const it of grupo.slice().sort((a, b) => b.y - a.y || a.x - b.x)) if (it.col) (celdas[it.col] = celdas[it.col] || []).push(it.str);
+      for (const it of grupo.slice().sort((a, b) => b.y - a.y || a.x - b.x)) {
+        if (!it.col) continue;
+        const col = it.col === 'edad' && !ES_EDAD.test(it.str) ? 'diagnostico' : it.col;
+        (celdas[col] = celdas[col] || []).push(it.str);
+      }
       return celdas;
     };
-    const filasCeldas = []; // {celdas, obs, pagina, seccion}
+    const filasCeldas = []; // {celdas, obs, pagina, seccion, fecha}
 
     paginas.forEach((pag, ip) => {
       const items = (pag.items || []).filter(it => it && String(it.str).trim() !== '')
@@ -684,9 +724,18 @@
         cortes.push({ tipo: 'encabezado', arriba: Math.max(...ys) + tolLinea, abajo: Math.min(...ys) - tolLinea, cols: columnasDeEncabezado(banda, paso * 0.9) });
       }
 
-      // 2) Observaciones: "Obs:" y sus líneas de continuación (alineadas a "Obs:", a menos de una línea)
+      // 2) Observaciones: "Obs:" y sus líneas de continuación (alineadas a "Obs:", a menos de una línea).
+      //    El rótulo va a la izquierda de la columna Nombre: un diagnóstico que empieza con "OBS." no es observación
+      const encabezadosPag = cortes.slice();
+      const columnasEn = (y) => {
+        const enc = encabezadosPag.filter(e => e.abajo > y).sort((a, b) => a.abajo - b.abajo)[0];
+        return enc ? enc.cols : (columnas || (encabezadosPag[0] && encabezadosPag[0].cols) || null);
+      };
       for (const ob of items.filter(o => !o.usado && /^obs\s*(?:[:.]|$)/i.test(o.str))) {
         if (ob.usado) continue;
+        const colsOb = columnasEn(ob.y);
+        const colNom = colsOb && (colsOb.find(c => c.campo === 'nombre') || colsOb.find(c => c.campo === 'run'));
+        if (colNom && isFinite(colNom.desde) && ob.x >= colNom.desde) continue;
         const linea = items.filter(o => !o.usado && Math.abs(o.y - ob.y) < tolLinea && o.x >= ob.x - 1).sort((a, b) => a.x - b.x);
         linea.forEach(o => { o.usado = true; });
         const textos = [linea.map(o => o === ob ? o.str.replace(/^obs\s*[:.]?\s*/i, '') : o.str).filter(Boolean).join(' ')];
@@ -716,8 +765,9 @@
           const vecina = items.filter(o => o !== it && !o.usado && Math.abs(o.y - it.y) < tolLinea && o.x > it.x).sort((a, b) => a.x - b.x)[0];
           if (!m && vecina) { m = vecina.str.match(/^(\d{1,2}[-/]\d{1,2}[-/]\d{2,4})/); if (m) vecina.usado = true; }
           it.usado = true;
-          if (m && !res.fecha) res.fecha = parseFecha(m[1]);
-          cortes.push({ tipo: 'titulo', arriba: it.y + tolLinea, abajo: it.y - tolLinea, texto: it.str });
+          const f = m ? parseFecha(m[1]) : null;
+          if (f && !primeraFecha) primeraFecha = f;
+          cortes.push({ tipo: 'titulo', arriba: it.y + tolLinea, abajo: it.y - tolLinea, texto: it.str, fecha: f && it.x < limFecha ? f : null });
         } else if (/^PABELL[ÓO]N\s+\S/i.test(it.str) && it.str.length <= 40 && !/\/\//.test(it.str) && solo) {
           const enc = encPag.filter(e => e.abajo > it.y).sort((a, b) => a.abajo - b.abajo)[0];
           const cols = enc ? enc.cols : columnas;
@@ -735,9 +785,10 @@
       let techo = Infinity, cols = columnas;
       for (const c of cortes.concat([{ tipo: 'fin', arriba: -Infinity, abajo: -Infinity }])) {
         const piso = c.tipo === 'obs' ? c.abajo : c.arriba;
-        segmentos.push({ items: libres.filter(it => it.y < techo && it.y > piso), obs: c.tipo === 'obs' ? c.texto : null, cols, seccion, ultimo: c.tipo === 'fin' });
+        segmentos.push({ items: libres.filter(it => it.y < techo && it.y > piso), obs: c.tipo === 'obs' ? c.texto : null, cols, seccion, fecha: fechaVigente, ultimo: c.tipo === 'fin' });
         techo = c.abajo;
         if (c.tipo === 'encabezado') cols = c.cols;
+        if (c.fecha && c.fecha !== fechaVigente) { fechaVigente = c.fecha; seccion = ''; }
         if (c.seccion) seccion = c.seccion;
       }
       if (cols) columnas = cols;
@@ -746,14 +797,14 @@
       segmentos.forEach((seg) => {
         const ult = filasCeldas[filasCeldas.length - 1];
         // Al comienzo de una página, una fila que viene de la anterior sin sus observaciones puede continuar aquí
-        const continua = !conDatos && ult && ult.pagina === ip && !ult.obs;
+        const continua = !conDatos && ult && ult.pagina === ip && !ult.obs && ult.fecha === seg.fecha;
         if (!seg.items.length) {
           if (seg.obs && continua) ult.obs = seg.obs;
           return;
         }
         if (!seg.cols) return; // texto antes de la tabla (membrete)
         for (const it of seg.items) { const c = seg.cols.find(k => it.cx >= k.desde && it.cx < k.hasta); it.col = c ? c.campo : null; }
-        const anclasHora = seg.items.filter(it => it.col === 'hora' && horaDe(it.str));
+        const anclasHora = seg.items.filter(it => it.col === 'hora' && horaCelda(it.str));
         const anclasRun = seg.items.filter(it => it.col === 'run' && CUERPO_RUN.test(it.str));
         const anclas = [anclasHora, anclasRun].sort((a, b) => b.length - a.length)[0].slice();
         if (!seg.items.some(it => it.col === 'nombre' || it.col === 'run')) return; // pie de página u otro texto suelto
@@ -763,7 +814,7 @@
           // Resto de la última fila de la página anterior (fila cortada entre páginas)
           if (continua) { agregarCeldas(ult.celdas, celdas, false); if (seg.obs) ult.obs = seg.obs; ult.partida = true; return; }
           // Comienzo de una fila que sigue en la página siguiente
-          if (seg.ultimo && !seg.obs) { trozoPendiente = { celdas, pagina: ip + 1 }; return; }
+          if (seg.ultimo && !seg.obs) { trozoPendiente = { celdas, pagina: ip + 1, fecha: seg.fecha }; return; }
         }
         if (!anclas.length) anclas.push(seg.items.filter(it => it.col === 'nombre' || it.col === 'run').sort((a, b) => b.y - a.y)[0]);
         // Varias filas sin línea de observaciones entre ellas: se separan por el mayor hueco entre anclas
@@ -785,8 +836,13 @@
           const grupo = seg.items.filter(it => it.y < arriba && it.y > abajo);
           const celdas = celdasDe(grupo);
           let partida = false;
+          // El trozo del pie de la página anterior solo se une a una fila del mismo día
+          if (trozoPendiente && trozoPendiente.fecha !== seg.fecha) {
+            res.avisos.push(`Página ${trozoPendiente.pagina}: texto al pie de la tabla que no pude asignar a una fila`);
+            trozoPendiente = null;
+          }
           if (trozoPendiente) { agregarCeldas(celdas, trozoPendiente.celdas, true); trozoPendiente = null; partida = true; }
-          filasCeldas.push({ celdas, obs: k === ys.length - 1 ? seg.obs : '', pagina: ip + 1, seccion: seg.seccion, partida });
+          filasCeldas.push({ celdas, obs: k === ys.length - 1 ? seg.obs : '', pagina: ip + 1, seccion: seg.seccion, fecha: seg.fecha, partida });
         });
       });
     });
@@ -796,6 +852,7 @@
       if (!fila.nombre && !fila.run) return;
       fila.id = res.archivo + '#' + (i + 1);
       fila.archivo = res.archivo;
+      fila.fecha = fc.fecha || null;
       if (fc.partida) fila.avisos.push('Fila cortada entre páginas: se unieron sus partes (revisar)');
       if (!fila.run) {
         fila.avisos.push('Fila de la tabla sin RUN: revisar');
@@ -804,11 +861,50 @@
       res.filas.push(fila);
     });
     if (trozoPendiente) res.avisos.push(`Página ${trozoPendiente.pagina}: texto al pie de la tabla que no pude asignar a una fila`);
+    res.fecha = primeraFecha;
     if (!res.fecha) res.avisos.push('No encontré la fecha ("Fecha: dd-mm-aaaa") en la tabla.');
-    res.filas.forEach(f => { f.fecha = res.fecha; });
+    res.filas.forEach(f => { if (!f.fecha) f.fecha = res.fecha; });
+    res.fechas = [...new Set(res.filas.map(f => f.fecha).filter(Boolean))].sort();
+    if (!res.fechas.length && res.fecha) res.fechas = [res.fecha];
+    if (res.fechas.length > 1) {
+      res.avisos.push(`La tabla trae ${res.fechas.length} días (del ${fmtFecha(res.fechas[0])} al ${fmtFecha(res.fechas[res.fechas.length - 1])}): cada paciente quedó en el día de su sección. ` +
+        'Es una foto al momento de descargarla: ya no trae a los pacientes suspendidos, así que no sirve para contar programados.');
+    }
     if (!res.filas.length) res.avisos.push('No encontré pacientes en la tabla. ¿Es la "Tabla Quirúrgica" de SITGEQ?');
     return res;
   }
+
+  // ═══════════════════════════════════════════════
+  // PRESTACIÓN PRINCIPAL DE UN ACTO
+  // ═══════════════════════════════════════════════
+  // Códigos que acompañan a la cirugía y no la definen (además de anestesia 22, imágenes 04 y laboratorio 07)
+  const ACOMPANANTES_DEF = ['1101002', '1101026', '1101027', '1701009', '1701018', '1701037', '1901003'];
+  const ACOMPANA_GRUPO = /^(22|04|07)/;
+  // Código principal: el primero del registro que no acompaña a la cirugía. La marca "(proc. aut.)" no sirve para
+  // esto: también la llevan cirugías mayores. La descripción sale de "[1234567] DESCRIPCIÓN" del texto, si viene
+  function codigoPrincipal(codigos, texto, acompanantes) {
+    const acomp = acompanantes || ACOMPANANTES_DEF;
+    const cs = (codigos || []).map(String).filter(c => /^\d{7}$/.test(c));
+    const desc = {};
+    for (const m of String(texto || '').matchAll(/\[(\d{7})\]\s*([^[]*)/g)) if (!desc[m[1]]) desc[m[1]] = m[2].replace(/\s*\+\s*$/, '').trim();
+    const acompana = (c) => ACOMPANA_GRUPO.test(c) || acomp.includes(c);
+    const c = cs.find(c => !acompana(c)) || cs.find(c => !/^22/.test(c)) || '';
+    return { codigo: c, descripcion: desc[c] || '' };
+  }
+  // Grupos del arancel FONASA que definen una especialidad quirúrgica (11 a 21 y 27). Un código de otro grupo
+  // (p. ej., 0000000 o 03…), de anestesia, imagen, laboratorio o un acompañante no dice de qué especialidad es la cirugía
+  const GRUPOS_QUIRURGICOS = ['11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '27'];
+  const defineEspecialidad = (c) => /^\d{7}$/.test(c) && !ACOMPANA_GRUPO.test(c) && !ACOMPANANTES_DEF.includes(c) && GRUPOS_QUIRURGICOS.includes(c.slice(0, 2));
+  // Códigos de 7 dígitos de un texto, aunque vengan escritos con puntos, guiones o espacios ("12.02.023")
+  const codigosDeTexto = (t) => String(t == null ? '' : t).replace(/(\d)[.\-\s](?=\d)/g, '$1').match(/(?<!\d)\d{7}(?!\d)/g) || [];
+  // Cirugías de oftalmología por su nombre (solo si ningún registro trae un código que defina la especialidad)
+  const TEXTO_OFTALMO = new RegExp('\\b(?:' + [
+    'faco\\w*', 'catarat\\w*', 'eecc\\b', 'extracapsular\\w*', 'lio\\b', 'intraocular\\w*', 'vitrect\\w*', 'vitreo\\w*', 'intravitre\\w*',
+    'retin(?!acul)\\w*', 'macular?\\b', 'epirretin\\w*', 'p?terigi\\w*', 'chalazi\\w*', 'estrabism\\w*', 'trabeculect\\w*', 'glaucom\\w*',
+    'queratopl\\w*', 'queratocon\\w*', 'queratotom\\w*', 'queratectom\\w*', 'cross ?linking', 'cornea\\w*', 'conjuntiv\\w*', 'iridect\\w*', 'iridotom\\w*',
+    'blefar\\w*', 'palpebr\\w*', 'parpad\\w*', 'entropion\\w*', 'ectropion\\w*', 'triquiasis', 'dacrio\\w*', 'lagrimal\\w*', 'oftalm\\w*', 'oftamol\\w*',
+    '(?:eviscerac|enucleac)\\w* (?:del? )?(?:ocular|ojo|globo|o[di]\\b)',
+  ].join('|') + ')');
 
   // ═══════════════════════════════════════════════
   // HORARIO HÁBIL Y FERIADOS (editables en Configuración)
@@ -820,7 +916,9 @@
     '2027-01-01', '2027-03-26', '2027-03-27', '2027-05-01', '2027-05-21', '2027-06-21', '2027-06-28', '2027-07-16',
     '2027-08-15', '2027-09-18', '2027-09-19', '2027-10-11', '2027-10-31', '2027-11-01', '2027-12-08', '2027-12-25',
   ];
-  const OPCIONES_DEF = { horaInicio: '08:00', finLunJue: '17:00', finVie: '16:00', feriados: FERIADOS_CL };
+  // oftalmoComoProgramado: los "Electivo Condicional" de oftalmología (operativos de fin de semana) se cuentan como
+  // programados ('siempre') o como condicionales ('no')
+  const OPCIONES_DEF = { horaInicio: '08:00', finLunJue: '17:00', finVie: '16:00', feriados: FERIADOS_CL, oftalmoComoProgramado: 'siempre' };
 
   const minutos = (h) => { const m = String(h || '').match(/^(\d{1,2})[:.](\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
   const diaSemana = (fecha) => new Date(fecha + 'T12:00:00Z').getUTCDay();
@@ -1071,12 +1169,46 @@
     }
 
     // 5) Estado de cada programado
+    // Oftalmología: grupo 12 del arancel. Las fuentes, de la más a la menos representativa de lo programado: la cirugía
+    // del programado (PROG), la suspensión que define su estado, el código de la operación propuesta en la tabla y otros
+    // registros del día (no las urgencias). Solo vale un código que defina especialidad; sin ninguno, la especialidad
+    // que registra SITGEQ o el nombre de la cirugía
+    const oftalmoDe = (p) => {
+      const actos = p.encuentros.filter(e => !e.repetida);
+      const porCodigo = (cods, donde) => { const c = cods.find(defineEspecialidad); return c ? { oft: c.startsWith('12'), por: `código ${c} ${donde}` } : null; };
+      const fuentes = [
+        ...actos.filter(e => e.claseFinal === 'PROG').map(e => () => porCodigo((e.codigos || []).map(String), 'del registro de pabellón')),
+        ...p.suspensiones.map(x => () => porCodigo(codigosDeTexto(x.codigo), 'de la suspensión')),
+        () => (p.origen === 'tabla' ? porCodigo(codigosDeTexto(p.intervencion), 'de la tabla') : null),
+        ...actos.filter(e => e.claseFinal !== 'PROG' && e.tipoCirugia !== 'URG').map(e => () => porCodigo((e.codigos || []).map(String), 'del registro de pabellón')),
+      ];
+      for (const f of fuentes) { const r = f(); if (r) return r; }
+      if (actos.some(e => e.tipoCirugia !== 'URG' && /oftalm|oftamol/.test(norm(e.especialidad)))) return { oft: true, por: 'especialidad registrada en SITGEQ' };
+      const textos = [p.intervencion].concat(actos.filter(e => e.tipoCirugia !== 'URG').map(e => e.intervencion), p.suspensiones.map(x => x.intervencion)).map(norm).join(' ');
+      return TEXTO_OFTALMO.test(textos) ? { oft: true, por: 'nombre de la cirugía' } : { oft: false, por: '' };
+    };
+    const reglaOft = op.oftalmoComoProgramado === 'no' ? 'no' : 'siempre';
+    const hoyHabil = diaHabil(fecha, op);
     const prioridadSusp = (s) => (s.interv === 'MAYOR' ? 0 : s.interv === '?' ? 1 : 2) * 2 + (s.agend === 'NORMAL' ? 0 : 1);
     for (const p of pacientes) {
       const aj = ajP[p.id] || {};
-      p.agend = aj.agend || p.agendTabla;
-      p.ajuste = aj.estado || '';
+      // La suspensión que manda (la de cirugía mayor directa) se ordena primero: decide el estado y la especialidad
       p.suspensiones.sort((a, b) => prioridadSusp(a) - prioridadSusp(b));
+      // Horario: manda la hora programada en la tabla. Sin tabla, sin hora en la tabla o agregado a mano no se conoce
+      // (en día hábil): se puede indicar a mano, p. ej., para un suspendido que ya no figura en la tabla
+      p.habilAuto = p.origen === 'tabla' ? enHorarioHabil(fecha, p.hora, op) : (hoyHabil ? null : false);
+      p.horarioAjuste = hoyHabil && (aj.horario === 'HABIL' || aj.horario === 'FUERA') ? aj.horario : '';
+      p.habil = p.horarioAjuste === 'HABIL' ? true : p.horarioAjuste === 'FUERA' ? false : p.habilAuto;
+      // Oftalmología en "Electivo Condicional" (operativos de fin de semana): se cuenta como programado, no como
+      // condicional (pedido del servicio; configurable). Una decisión a mano del agendamiento manda
+      const of = oftalmoDe(p);
+      p.oftalmo = of.oft;
+      p.oftalmoPor = of.por;
+      p.oftalmoProgramado = p.oftalmo && p.agendTabla === 'CONDICIONAL' && reglaOft === 'siempre';
+      p.agendAuto = p.oftalmoProgramado ? 'NORMAL' : p.agendTabla;
+      p.agendAjuste = aj.agend || '';
+      p.agend = p.agendAjuste || p.agendAuto;
+      p.ajuste = aj.estado || '';
       const sus = p.suspensiones[0];
       const realizada = p.encuentros.some(e => e.claseFinal === 'PROG');
       const soloNoMayores = p.encuentros.length > 0 && p.encuentros.every(e => !esMayor(e));
@@ -1105,8 +1237,7 @@
         : estado === 'NO_MAYOR' ? false
         : estado === 'SUSPENDIDA' ? intervSus === 'MAYOR' || intervSus === '?'
         : true;
-      // La hora que manda es la programada en la tabla; sin tabla (o agregado a mano) no se conoce
-      p.habil = p.origen === 'tabla' ? enHorarioHabil(fecha, p.hora, op) : (diaHabil(fecha, op) ? null : false);
+      // Sin hora conocida (null) se asume horario hábil, pero una suspensión así queda pendiente de confirmar
       const habil = p.habil !== false;
       p.cuenta = estado !== 'NO_CONTAR' && p.esMayor && (p.agend === 'NORMAL' || p.agend === 'CONDICIONAL');
       // Suspensión UGCQ/MINSAL: cirugía mayor electiva directa (no condicional), programada en horario hábil
@@ -1121,11 +1252,15 @@
 
       if (estado === 'NO_MAYOR') p.avisos.push('Registrado en SITGEQ como cirugía menor o procedimiento: no suma a programados Cx Mayor');
       if (p.motivoNoUGCQ) p.avisos.push(`Suspensión que no va a UGCQ (${p.motivoNoUGCQ}): queda en gestión de pabellón`);
-      if (estado === 'SUSPENDIDA' && p.habil === null) p.avisos.push('Sin hora programada: se asume horario hábil');
+      if (p.suspUGCQ && p.habil === null) p.avisos.push('Sin hora programada conocida: indica si la cirugía era en horario hábil');
+      if (p.horarioAjuste) p.avisos.push('Horario indicado a mano: ' + (p.horarioAjuste === 'HABIL' ? 'horario hábil' : 'fuera de horario hábil'));
+      if (p.oftalmoProgramado && !p.agendAjuste) p.avisos.push(`Oftalmología (${p.oftalmoPor}): Electivo Condicional que se cuenta como programado`);
+      if (p.agendAjuste) p.avisos.push('Agendamiento fijado a mano: ' + (p.agendAjuste === 'NORMAL' ? 'programado (directo)' : p.agendAjuste === 'CONDICIONAL' ? 'condicional' : p.agendAjuste) +
+        (p.agendAjuste !== p.agendAuto ? ` (automático: ${p.agendAuto === 'NORMAL' ? 'programado' : p.agendAuto === 'CONDICIONAL' ? 'condicional' : p.agendAuto})` : ''));
       if (p.agend !== 'NORMAL' && p.agend !== 'CONDICIONAL' && estado !== 'NO_CONTAR') p.avisos.push('Agendamiento no electivo: no suma a programados');
       if (realizada && p.suspensiones.length && origen === 'auto') p.avisos.push('Tiene suspensión registrada, pero se operó el mismo día: se cuenta como realizada');
       if (p.suspensiones.length > 1) p.avisos.push(`${p.suspensiones.length} registros de suspensión el mismo día: se usa el de cirugía mayor`);
-      if (p.origen === 'tabla') {
+      if (p.origen === 'tabla' && !p.oftalmoProgramado) {
         for (const e of p.encuentros) {
           if (e.claseFinal !== 'PROG' || (e.tipoCirugia !== 'COND' && e.tipoCirugia !== 'ELECT')) continue;
           if ((e.tipoCirugia === 'COND') !== (p.agend === 'CONDICIONAL')) {
@@ -1178,13 +1313,19 @@
       if (p.estado === 'REALIZADA') { c.progRealizadasPac++; c.progRealizadas += codigosMayor(p); }
       else if (p.suspUGCQ) {
         c.suspendidos++;
+        // Solo las suspensiones en horario hábil van al indicador: si no se conoce la hora, se pregunta
+        if (p.habil === null) {
+          pendientes.push({ tipo: 'horario', pacienteId: p.id,
+            texto: 'Suspensión sin hora programada conocida (no figura en la tabla o la tabla no trae la hora): ¿la cirugía estaba en horario hábil? Solo las de horario hábil van al indicador' });
+        }
         if (p.causalCol == null) pendientes.push({ tipo: 'causal', pacienteId: p.id, texto: 'Suspensión sin causal UGCQ: elegir causal' });
         else {
           causas[p.causalCol] = (causas[p.causalCol] || 0) + 1;
           if (p.causalConfianza === 'sugerida') pendientes.push({ tipo: 'causal', pacienteId: p.id, texto: 'Confirmar la causal UGCQ sugerida' });
         }
       } else if (p.estado === 'SIN_REGISTRO') {
-        pendientes.push({ tipo: 'estado', pacienteId: p.id, texto: 'Programado sin cirugía ni suspensión en SITGEQ: indicar qué pasó' });
+        pendientes.push({ tipo: 'estado', pacienteId: p.id, texto: 'Programado sin cirugía ni suspensión en SITGEQ: indicar qué pasó' +
+          (p.oftalmoProgramado ? ' (oftalmología condicional contada como programado)' : '') });
       }
     }
     for (const e of encuentros) {
@@ -1224,7 +1365,7 @@
       for (const id of Object.keys(mapa)) {
         if (existe(id)) continue;
         const a = mapa[id];
-        if (!a || (tipo === 'enc' && !a.clase) || (tipo === 'pac' && !a.estado && !a.agend && a.causalCol == null)) continue;
+        if (!a || (tipo === 'enc' && !a.clase) || (tipo === 'pac' && !a.estado && !a.agend && a.causalCol == null && !a.horario)) continue;
         pendientes.push({ tipo: 'huerfana', clave: tipo + ':' + id, accion: 'Descartar esa decisión',
           texto: `Una decisión manual ya no calza con ningún registro del día${desc[id] ? ' (' + desc[id] + ')' : ''}: revisa y vuelve a decidir si corresponde` });
       }
@@ -1296,6 +1437,7 @@
       programados: vivos.length,
       normales: vivos.filter(p => p.agend === 'NORMAL').length,
       condicionales: vivos.filter(p => p.agend === 'CONDICIONAL').length,
+      oftalmoComoProgramados: vivos.filter(p => p.oftalmoProgramado && p.agend === 'NORMAL').length,
       operados: vivos.filter(p => p.estado === 'REALIZADA').length,
       suspendidos: susp.length,
       suspUGCQ: c.suspendidos,
@@ -1382,7 +1524,7 @@
     parseFecha, fmtFecha, semanaUGCQ, mapearCausal,
     detectarTipoPlanilla, unirHojas, leerEncuentros, leerSuspensiones, leerUGCQ, parsearTablaPDF,
     horaTexto, horaDe, mismaPersona, nombresEquivalentes, distanciaRun, cotejarDia, filaUGCQ, compararFilas,
-    FERIADOS_CL, OPCIONES_DEF, diaHabil, enHorarioHabil,
+    FERIADOS_CL, OPCIONES_DEF, diaHabil, enHorarioHabil, ACOMPANANTES_DEF, codigoPrincipal, codigosDeTexto, defineEspecialidad,
   };
   root.UGCQ = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

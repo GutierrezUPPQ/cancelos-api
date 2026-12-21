@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CancelOS — Informe mensual por especialidad</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow+Condensed:wght@700;900&family=Barlow:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --paper:#F5F8FA;--panel:#FFFFFF;--border:#DCE5EA;--dim:#F1F5F8;
+  --rojo:#C02E28;--amar:#96690A;--verde:#1F7A41;
+  --rojo-bg:#FAE9E8;--amar-bg:#F8EFD8;--verde-bg:#E6F2EA;--azul-bg:#E3F0F7;
+  --text:#20313C;--text-suave:#4B5D6A;--muted:#647684;
+  --accent:#0B76A6;--accent-soft:#E3F0F7;--grid:#E7EEF2;
+  --btn1:#0E7DB0;--btn2:#155FBF;--sombra:0 1px 3px rgba(26,43,54,.10);
+}
+html[data-theme="dark"]{
+  --paper:#020b18;--panel:#040f1f;--border:#0d2137;--dim:#0a1a2e;
+  --rojo:#ef4444;--amar:#eab308;--verde:#22c55e;
+  --rojo-bg:rgba(239,68,68,.09);--amar-bg:rgba(234,179,8,.09);--verde-bg:rgba(34,197,94,.09);--azul-bg:rgba(14,165,233,.09);
+  --text:#e2e8f0;--text-suave:#b8c6d4;--muted:#6b86a6;
+  --accent:#0ea5e9;--accent-soft:rgba(14,165,233,.08);--grid:#0d2137;
+  --btn1:#0369a1;--btn2:#1d4ed8;--sombra:none;
+}
+html{background:var(--paper)}
+body{min-height:100vh;background:var(--paper);color:var(--text);font-family:'Barlow',sans-serif}
+body::after{content:'';position:fixed;inset:0;z-index:0;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:40px 40px;opacity:.4;pointer-events:none}
+.wrap{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:0 14px 60px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 4px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-icon{width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,var(--btn1),var(--btn2));display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff}
+.logo-title{font-family:'Barlow Condensed',sans-serif;font-size:21px;font-weight:900;letter-spacing:3px}
+.logo-title span{color:var(--accent)}
+.logo-sub{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:2px;margin-top:2px}
+.hdr-der{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tbtn{min-width:38px;height:38px;border-radius:10px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:15px;cursor:pointer;box-shadow:var(--sombra);padding:0 10px}
+a.volver{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--accent);text-decoration:none;letter-spacing:2px}
+.aviso{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:1px;line-height:1.7;padding:10px 4px;border-bottom:1px solid var(--border)}
+nav{display:flex;gap:7px;overflow-x:auto;padding:12px 0;position:sticky;top:0;background:var(--paper);z-index:5;border-bottom:1px solid var(--border)}
+nav button{flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700;letter-spacing:2px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:10px 15px;cursor:pointer;box-shadow:var(--sombra)}
+nav button.on{color:#fff;border-color:var(--accent);background:linear-gradient(135deg,var(--btn1),var(--btn2))}
+section{display:none;padding-top:6px}
+section.on{display:block}
+.sec-title{font-family:'Share Tech Mono',monospace;font-size:9.5px;color:var(--muted);letter-spacing:3px;margin:20px 0 10px;display:flex;align-items:center;gap:8px}
+.sec-title::after{content:'';flex:1;height:1px;background:var(--border)}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:var(--sombra)}
+.card h3{font-family:'Barlow Condensed',sans-serif;font-size:18px;letter-spacing:1px;margin-bottom:8px}
+.drop{border:2px dashed var(--accent);border-radius:12px;background:var(--accent-soft);padding:22px 16px;text-align:center;cursor:pointer;transition:background .15s}
+.drop.sobre{background:var(--azul-bg);border-style:solid}
+.drop .t{font-family:'Barlow Condensed',sans-serif;font-size:20px;font-weight:900;letter-spacing:2px;color:var(--accent)}
+.drop .s{font-size:13px;color:var(--text-suave);margin-top:5px;line-height:1.6}
+.archivos{display:grid;gap:7px;margin-top:12px}
+.arch{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;background:var(--dim);border:1px solid var(--border);border-radius:9px;padding:9px 12px}
+.arch .n{font-size:13.5px;font-weight:600;word-break:break-all}
+.arch .d{font-size:12px;color:var(--muted);margin-top:2px}
+.arch .x{background:none;border:none;color:var(--muted);font-size:16px;cursor:pointer;padding:4px 8px}
+.tag{font-family:'Share Tech Mono',monospace;font-size:9.5px;letter-spacing:1px;padding:3px 8px;border-radius:6px;border:1px solid;white-space:nowrap}
+.tTABLA{color:var(--accent);border-color:var(--accent);background:var(--azul-bg)}
+.tENC{color:var(--verde);border-color:var(--verde);background:var(--verde-bg)}
+.tSUS{color:var(--amar);border-color:var(--amar);background:var(--amar-bg)}
+.tPLAN{color:var(--text);border-color:var(--text-suave);background:var(--panel)}
+.tUGCQ{color:var(--text-suave);border-color:var(--border);background:var(--panel)}
+.tERR{color:var(--rojo);border-color:var(--rojo);background:var(--rojo-bg)}
+.fechas{display:flex;gap:8px;flex-wrap:wrap}
+.fbtn{font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;letter-spacing:1px;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:8px 13px;cursor:pointer;box-shadow:var(--sombra);text-align:left}
+.fbtn small{display:block;font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:1px;color:var(--muted);font-weight:400;margin-top:2px}
+.fbtn.on{border-color:var(--accent);outline:2px solid var(--accent)}
+.banner{border-radius:10px;padding:14px 16px;border-left:5px solid;font-weight:600;margin-bottom:12px}
+.banner .t{font-family:'Barlow Condensed',sans-serif;font-size:21px;font-weight:900;letter-spacing:2px;margin-bottom:3px}
+.banner .a{font-size:13.5px;font-weight:400;color:var(--text);line-height:1.55}
+.bVERDE{border-color:var(--verde);background:var(--verde-bg);color:var(--verde)}
+.bAMAR{border-color:var(--amar);background:var(--amar-bg);color:var(--amar)}
+.bROJO{border-color:var(--rojo);background:var(--rojo-bg);color:var(--rojo)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:9px}
+.kpi{background:var(--dim);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.kpi .l{font-size:12px;line-height:1.35;color:var(--text-suave)}
+.kpi .v{font-family:'Barlow Condensed',sans-serif;font-size:30px;font-weight:900;line-height:1.05;color:var(--text)}
+.kpi .f{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:.5px;margin-top:2px}
+.kpi.clave{border-color:var(--accent)}
+.kpi.clave .v{color:var(--accent)}
+.controles{list-style:none;display:grid;gap:4px;margin-top:12px}
+.controles li{font-size:13px;padding-left:22px;position:relative;line-height:1.5}
+.controles li::before{position:absolute;left:0;top:0;font-weight:800}
+.controles li.ok::before{content:'✓';color:var(--verde)}
+.controles li.no{color:var(--rojo)}
+.controles li.no::before{content:'✗';color:var(--rojo)}
+.lista{list-style:none;display:grid;gap:3px;font-size:13px}
+.lista li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--border);padding:3px 0}
+.lista li b{font-family:'Barlow Condensed',sans-serif;font-size:17px}
+.dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:12px}
+.acciones{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.btn{font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:900;letter-spacing:2px;background:linear-gradient(135deg,var(--btn1),var(--btn2));border:none;border-radius:9px;color:#fff;padding:11px 20px;cursor:pointer;box-shadow:var(--sombra)}
+.btn.sec{background:var(--panel);border:1px solid var(--accent);color:var(--accent)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.peq{font-size:13px;padding:6px 11px;letter-spacing:1px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-family:'Share Tech Mono',monospace;font-size:9.5px;letter-spacing:1px;color:var(--muted);text-align:left;padding:7px 8px;border-bottom:2px solid var(--border);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top;line-height:1.4}
+td.n,th.n{text-align:right}
+td.n{font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700}
+.tbl{overflow-x:auto}
+tr.manual td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+tr.excl td{opacity:.5;text-decoration:line-through}
+tr.excl td:last-child{opacity:1;text-decoration:none}
+tr.tot td{font-weight:800;border-top:2px solid var(--border);background:var(--dim)}
+td select,.card select,.card input[type=text],.card input[type=number],.card input[type=time],.card textarea{background:var(--dim);border:1px solid var(--border);border-radius:7px;color:var(--text);font-family:'Barlow',sans-serif;font-size:13px;padding:6px 7px;max-width:260px}
+.card input[type=text],.card textarea{max-width:none;width:100%;font-size:14px;padding:8px 10px}
+.card textarea{min-height:110px;font-family:'Share Tech Mono',monospace;font-size:12px}
+select:focus,input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.est{font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:700;letter-spacing:1px;padding:2px 8px;border-radius:6px;border:1px solid;white-space:nowrap;display:inline-block}
+.eVERDE{color:var(--verde);border-color:var(--verde);background:var(--verde-bg)}
+.eAMAR{color:var(--amar);border-color:var(--amar);background:var(--amar-bg)}
+.eROJO{color:var(--rojo);border-color:var(--rojo);background:var(--rojo-bg)}
+.eGRIS{color:var(--muted);border-color:var(--border);background:var(--dim)}
+.eAZUL{color:var(--accent);border-color:var(--accent);background:var(--azul-bg)}
+.det{font-size:12px;color:var(--muted);margin-top:3px}
+.hint{font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:8px}
+.hint b{color:var(--text-suave)}
+.vacio{font-size:13px;color:var(--muted);padding:12px 4px}
+.reglas{font-size:13.5px;line-height:1.65;color:var(--text-suave)}
+.reglas h4{font-family:'Barlow Condensed',sans-serif;font-size:16px;letter-spacing:1px;color:var(--text);margin:14px 0 4px}
+.reglas ul{padding-left:20px}
+.reglas code{font-family:'Share Tech Mono',monospace;font-size:12px;background:var(--dim);padding:1px 5px;border-radius:4px}
+details.ayuda{margin-top:10px;font-size:13px;color:var(--text-suave)}
+details.ayuda summary{cursor:pointer;color:var(--accent);font-weight:600}
+details.ayuda ol{padding-left:20px;margin-top:6px;line-height:1.7}
+.cfg{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.cfg label,.lbl{display:flex;flex-direction:column;gap:5px;font-family:'Share Tech Mono',monospace;font-size:9.5px;letter-spacing:1px;color:var(--muted)}
+.chks{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--text)}
+.chks label{display:flex;align-items:center;gap:5px;font-family:'Barlow',sans-serif;font-size:13px;letter-spacing:0;color:var(--text)}
+.grilla td,.grilla th{padding:5px 6px;text-align:center}
+.grilla th{border-bottom:1px solid var(--border)}
+.grilla td:first-child{text-align:left;white-space:nowrap}
+.grilla td.s1{color:var(--rojo);font-weight:800}
+.grilla td.cero{color:var(--muted);font-weight:400}
+.grilla tr.inh td{background:var(--dim);color:var(--muted)}
+.grilla .sep{border-left:1px solid var(--border)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--paper);padding:10px 18px;border-radius:9px;font-size:13.5px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+footer{font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:2px;text-align:center;padding:26px 10px;line-height:2}
+@media (max-width:640px){.wrap{padding:0 16px 60px}.kpi .v{font-size:26px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚕</div>
+    <div>
+      <div class="logo-title">CANCEL<span>OS</span> · INFORME MENSUAL</div>
+      <div class="logo-sub">CIRUGÍA MAYOR ELECTIVA DIRECTA POR ESPECIALIDAD · HOSPITAL DE QUILPUÉ</div>
+    </div>
+  </div>
+  <div class="hdr-der">
+    <a class="volver" href="/torre" id="lnkTorre">← TORRE DE CONTROL</a>
+    <a class="volver" href="/ugcq" id="lnkDiario">CIERRE DIARIO UGCQ</a>
+    <a class="volver" href="/mensual/portable" id="lnkPortable" title="Un solo archivo que funciona sin internet ni servidor">⬇ VERSIÓN PORTÁTIL</a>
+    <button type="button" id="themeBtn" class="tbtn" aria-label="Cambiar tema claro/oscuro">🌙</button>
+  </div>
+</header>
+<div class="aviso">LOS ARCHIVOS SE LEEN SOLO EN ESTE COMPUTADOR: NO SE ENVÍAN A NINGÚN SERVIDOR · EN PANTALLA Y EN LAS DESCARGAS NO VAN NOMBRES NI RUN DE PACIENTES</div>
+
+<nav id="tabs">
+  <button type="button" data-s="informe" class="on">INFORME DEL MES</button>
+  <button type="button" data-s="config">REGLAS Y CONFIGURACIÓN</button>
+</nav>
+
+<!-- ═══════════════ INFORME DEL MES ═══════════════ -->
+<section id="s-informe" class="on">
+  <div class="sec-title">1 · ARCHIVOS DEL MES</div>
+  <div class="card">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Cargar archivos">
+      <div class="t">ARRASTRA AQUÍ LOS ARCHIVOS · O HAZ CLIC PARA ELEGIRLOS</div>
+      <div class="s">Registro de intervenciones (encuentros quirúrgicos, Excel) · Informe de suspensiones (Excel)<br>Opcional: tabla quirúrgica del período (PDF) · tu planilla anual "Suspensiones 2026 Especialidad" (Excel), para llenarla</div>
+      <input type="file" id="fileIn" multiple accept=".pdf,.xlsx,.xls,.csv" hidden>
+    </div>
+    <div class="archivos" id="archivos"></div>
+    <details class="ayuda">
+      <summary>¿Qué exportar desde SITGEQ cada mes?</summary>
+      <ol>
+        <li><b>Registro de intervenciones</b> (export Excel de encuentros quirúrgicos) <b>del mes completo</b>: trae los códigos, la edad, el cirujano y el tiempo en horario hábil de cada acto.</li>
+        <li><b>Informe de suspensiones</b> del mes (Excel), con la causal y el código de la intervención propuesta.</li>
+        <li>Opcional: <b>tabla quirúrgica del período</b> (PDF). Aporta edades y avisa de programados sin cirugía ni suspensión. No sirve para contar programados: es una foto al momento de descargarla y ya no trae a los suspendidos.</li>
+        <li>Opcional: tu <b>planilla anual</b> ("Suspensiones 2026 Especialidad"): la herramienta llena la hoja del mes y te la devuelve con todo lo demás igual.</li>
+      </ol>
+      Si cargas dos archivos del mismo tipo que cubren un mismo día, para ese día se usa el último que cargaste (no se suman).
+    </details>
+  </div>
+
+  <div id="zonaMes" hidden>
+    <div class="sec-title">2 · MES</div>
+    <div class="fechas" id="meses"></div>
+
+    <div class="sec-title" id="tituloRes">INFORME</div>
+    <div class="card" id="resultado"></div>
+
+    <div class="sec-title">DÍA A DÍA, COMO EN LA PLANILLA (PROGRAMADAS · SUSPENDIDAS)</div>
+    <div class="card"><div class="tbl" id="tDias"></div>
+      <div class="hint">Programadas = realizadas + suspendidas. En gris, los fines de semana y feriados. En rojo, los días con suspensiones.</div></div>
+
+    <div id="zonaRev">
+      <div class="sec-title" id="tituloRev">PARA REVISAR</div>
+      <div class="card"><div class="tbl" id="tRevisar"></div>
+        <div class="hint">La especialidad sale de la <b>prestación</b> (código principal del acto). Aquí quedan los casos en que difiere del equipo del cirujano o falta un dato. Elige la especialidad que corresponde o confirma la propuesta; tu decisión queda marcada con una línea azul.</div></div>
+    </div>
+
+    <div class="sec-title">DETALLE DEL MES</div>
+    <div class="card"><h3>Lo que se contó</h3>
+      <div class="acciones" style="margin-top:0">
+        <label class="lbl">ESPECIALIDAD<select id="fEsp"></select></label>
+        <label class="lbl">TIPO<select id="fTipo"><option value="">Todos</option><option value="REALIZADA">Realizadas</option><option value="SUSPENDIDA">Suspendidas</option></select></label>
+        <label class="lbl">DÍA<select id="fDia"></select></label>
+      </div>
+      <div class="tbl" id="tContados" style="margin-top:10px"></div></div>
+    <div class="card"><h3>Lo que no se contó</h3>
+      <ul class="lista" id="lMotivos"></ul>
+      <details class="ayuda"><summary>Ver los registros</summary><div class="tbl" id="tNoCuentan" style="margin-top:8px"></div></details></div>
+    <div class="card" id="cSinReg"><h3>Programados en la tabla sin cirugía ni suspensión registrada</h3>
+      <div class="tbl" id="tSinReg"></div>
+      <div class="hint">No se cuentan: revisa si falta el registro en SITGEQ o la suspensión en el informe.</div></div>
+  </div>
+</section>
+
+<!-- ═══════════════ REGLAS Y CONFIGURACIÓN ═══════════════ -->
+<section id="s-config">
+  <div class="sec-title">ESPECIALIDAD POR PRESTACIÓN</div>
+  <div class="card">
+    <div class="cfg">
+      <label>EDAD DE CORTE PARA CIR. INFANTIL (AÑOS)<input type="number" id="cEdad" min="1" max="18" step="1"></label>
+      <label>CÓDIGOS DE CIRCUNCISIÓN<input type="text" id="cCirc" spellcheck="false"></label>
+      <label>AMPUTACIONES DE EXTREMIDADES (GRUPO 21) VAN A<select id="cAmput"></select></label>
+    </div>
+    <div class="lbl" style="margin-top:14px">MENORES DE LA EDAD DE CORTE PASAN A CIR. INFANTIL SI LA PRESTACIÓN ES DE</div>
+    <div class="chks" id="cInfantil" style="margin-top:6px"></div>
+    <div class="lbl" style="margin-top:14px">LOS "ELECTIVO CONDICIONAL" CUENTAN COMO PROGRAMADOS EN (REALIZADOS, Y SUSPENDIDOS EN DÍA Y HORARIO HÁBIL)</div>
+    <div class="chks" id="cCond" style="margin-top:6px"></div>
+    <div class="lbl" style="margin-top:14px">GRUPO DEL ARANCEL (2 PRIMEROS DÍGITOS DEL CÓDIGO) → ESPECIALIDAD</div>
+    <div class="cfg" id="cGrupos" style="margin-top:6px"></div>
+    <div class="acciones"><input type="text" id="cGrupoNuevo" placeholder="Otro grupo (2 dígitos)" maxlength="2" style="max-width:190px"><button type="button" class="btn sec peq" id="cGrupoAgregar">Agregar grupo</button></div>
+    <div class="cfg" style="margin-top:14px">
+      <label>HOMOLOGACIONES POR CÓDIGO (UNA POR LÍNEA: CÓDIGO = ESPECIALIDAD)<textarea id="cPorCodigo" spellcheck="false" placeholder="1202005 = Cir. Adulto"></textarea></label>
+      <label>CÓDIGOS QUE ACOMPAÑAN A LA CIRUGÍA (NO DEFINEN LA ESPECIALIDAD)<textarea id="cAcomp" spellcheck="false"></textarea></label>
+    </div>
+    <div class="acciones"><button type="button" class="btn sec peq" id="cReset">Restaurar reglas</button></div>
+    <div class="hint">Se guardan en este navegador. Los grupos 22 (anestesia), 04 (imágenes) y 07 (laboratorio) nunca definen la especialidad.</div>
+  </div>
+  <div class="sec-title">HORARIO HÁBIL Y FERIADOS (LOS MISMOS DEL CIERRE DIARIO)</div>
+  <div class="card">
+    <div class="cfg">
+      <label>INICIO (L–V)<input type="time" id="hIni"></label>
+      <label>TÉRMINO LUNES A JUEVES<input type="time" id="hFinLJ"></label>
+      <label>TÉRMINO VIERNES<input type="time" id="hFinV"></label>
+    </div>
+    <label class="cfg" style="margin-top:12px;display:block"><span style="font-family:'Share Tech Mono',monospace;font-size:9.5px;letter-spacing:1px;color:var(--muted)">FERIADOS (UNO POR LÍNEA, dd-mm-aaaa)</span>
+      <textarea id="feriados" spellcheck="false"></textarea></label>
+    <div class="acciones"><button type="button" class="btn sec peq" id="horReset">Restaurar horario y feriados</button></div>
+    <div class="hint">Una suspensión cuenta solo si la cirugía era en día hábil (lunes a viernes, no feriado) y dentro de este horario. Viene con los feriados de Chile 2026–2027: revísalos cada año.</div>
+  </div>
+  <div class="sec-title">CÓMO CUENTA LA HERRAMIENTA</div>
+  <div class="card reglas">
+    <h4>Qué se mide</h4>
+    <ul>
+      <li>Solo <b>cirugía mayor electiva directa</b>, por día y por especialidad. <b>Programadas = realizadas + suspendidas.</b></li>
+      <li>Es cirugía mayor lo que SITGEQ registra como <code>Cirugía Mayor</code>. Menores y procedimientos no se cuentan.</li>
+    </ul>
+    <h4>Realizadas</h4>
+    <ul>
+      <li>Registro de intervenciones con tipo de cirugía <code>Electivo Normal</code> (directo). Las urgencias no se cuentan.</li>
+      <li><b>Oftalmología</b> es la única especialidad en que los <code>Electivo Condicional</code> (operativos) cuentan como programados: realizados, también en horario inhábil. La nota de la planilla dice cuántos fueron en horario inhábil.</li>
+      <li>Un paciente cuenta una vez por día, aunque tenga dos actos electivos.</li>
+    </ul>
+    <h4>Suspendidas</h4>
+    <ul>
+      <li>Informe de suspensiones: <code>Cirugía Mayor</code> con agendamiento <b>directo</b> (en oftalmología también el condicional), en <b>día hábil</b> y dentro del horario institucional. No cuentan los demás condicionales, menores ni procedimientos.</li>
+      <li>La hora se toma de la tabla cargada. Si el suspendido no figura en ella, se asume horario hábil y se avisa cuántos son: si alguno era fuera de horario, márcalo "No contar".</li>
+      <li>Se cuentan aunque el paciente ya no figure en la tabla quirúrgica.</li>
+      <li>Si ese mismo día se le operó de forma electiva, cuenta como realizada (no como suspendida). Si después se operó de urgencia, sigue contando como suspendida.</li>
+    </ul>
+    <h4>Especialidad</h4>
+    <ul>
+      <li>Por la <b>prestación</b>: código principal del acto (sin anestesia, imágenes, laboratorio ni procedimientos que acompañan a la cirugía) y su grupo del arancel. En las suspensiones, el código de la intervención propuesta.</li>
+      <li>Menores de 15 años: Cir. Infantil (salvo dental, oftalmología, ginecología y traumatología). <b>Circuncisión</b>: menor de 15 años, Cir. Infantil; desde los 15, Urología. <b>Amputaciones</b> de extremidades, menores y mayores: Cir. Adulto.</li>
+      <li>Si el código no basta, se usa el equipo del cirujano (la especialidad más frecuente de sus actos del mes). Todo lo dudoso queda en "Para revisar".</li>
+    </ul>
+    <h4>Planilla anual</h4>
+    <ul>
+      <li>Se llena solo la hoja del mes: Programadas y Suspendidas de cada especialidad, las columnas TOTAL (como fórmulas) y la fila TOTAL. El resto del libro queda igual.</li>
+      <li>Si el mes está en curso, se anotan solo los días que ya tienen datos. Al abrirla, Excel recalcula todas las fórmulas.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>CANCELOS IA v4 · INFORME MENSUAL POR ESPECIALIDAD <span id="verTxt"></span> · HOSPITAL DE QUILPUÉ</footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!--PORTATIL-->
+<script src="ugcq_core.js"></script>
+<script src="ugcq_xlsx.js"></script>
+<script src="mensual_core.js"></script>
+<script src="planilla_mensual.js"></script>
+<script>
+'use strict';
+const U = window.UGCQ, M = window.MENSUAL, PM = window.PLANILLA_MENSUAL, XL = window.UGCQ_XLSX;
+const VERSION = '1.1';
+if (window.UGCQ_PORTABLE) ['lnkTorre', 'lnkDiario', 'lnkPortable'].forEach(id => document.getElementById(id).remove());
+document.getElementById('verTxt').textContent = 'v' + VERSION + (window.UGCQ_PORTABLE ? ' PORTÁTIL' : '');
+
+// ─── UTILIDADES ───
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function leerLS(k, def) { try { const v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } }
+function guardarLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+function borrarLS(k) { try { localStorage.removeItem(k); } catch (e) {} }
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('on'), 3200);
+}
+const fmtN = (n) => Number(n || 0).toLocaleString('es-CL');
+const dm = (f) => f ? f.slice(8, 10) + '-' + f.slice(5, 7) : '';
+
+// ─── TEMA ───
+function aplicarTema(t) {
+  if (t === 'oscuro') document.documentElement.dataset.theme = 'dark';
+  else delete document.documentElement.dataset.theme;
+  $('themeBtn').textContent = t === 'oscuro' ? '☀️' : '🌙';
+}
+aplicarTema((() => { try { return localStorage.getItem('cma_tema') || 'claro'; } catch (e) { return 'claro'; } })());
+$('themeBtn').addEventListener('click', () => {
+  const t = document.documentElement.dataset.theme === 'dark' ? 'claro' : 'oscuro';
+  try { localStorage.setItem('cma_tema', t); } catch (e) {}
+  aplicarTema(t);
+});
+
+// ─── NAVEGACIÓN ───
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-s]');
+  if (!b) return;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === 's-' + b.dataset.s));
+});
+
+// ─── LECTOR DE PDF (pdf.js): incrustado en la versión portátil o servido junto a la página; nunca desde internet ───
+let _pdfjs = null;
+async function libPDF() {
+  if (_pdfjs) return _pdfjs;
+  let lib, worker;
+  if (window.UGCQ_PDFJS) { const u = window.UGCQ_PDFJS(); lib = u.lib; worker = u.worker; }
+  else { lib = new URL('vendor/pdfjs/pdf.min.mjs', location.href).href; worker = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href; }
+  try {
+    const m = await import(lib);
+    m.GlobalWorkerOptions.workerSrc = worker;
+    _pdfjs = m;
+    return m;
+  } catch (e) {
+    throw new Error('No se pudo cargar el lector de PDF incluido. Usa la versión portátil (botón "Versión portátil").');
+  }
+}
+function descargarArchivo(bytes, nombre) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+// ─── ESTADO ───
+const estado = {
+  archivos: [],   // {id, nombre, tamano, tipo, filas, fechas, avisos, error, bytes, hojas}
+  mes: null,      // 'aaaa-mm'
+  ajustes: {},    // por mes: {esp: {idEvento: 'ADU'|…}, excluir: {idEvento: true}}
+  ultimo: null,
+  filtro: { esp: '', tipo: '', dia: '' },
+};
+let nArch = 0;
+
+// ─── CARGA DE ARCHIVOS ───
+const drop = $('drop'), fileIn = $('fileIn');
+drop.addEventListener('click', () => fileIn.click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileIn.click(); } });
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('sobre'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('sobre'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('sobre'); cargarArchivos(e.dataTransfer.files); });
+fileIn.addEventListener('change', () => { cargarArchivos(fileIn.files); fileIn.value = ''; });
+
+// ¿Es la planilla anual? Hojas con nombre de mes y el rótulo "DIA" arriba
+const esPlanillaAnual = (hojas) => hojas.filter(h => PM.mesDeHoja(h.nombre) && h.filas.slice(0, 15).some(f => (f || []).some(v => U.norm(v) === 'dia')));
+
+async function cargarArchivos(lista) {
+  for (const file of Array.from(lista || [])) {
+    if (estado.archivos.some(a => a.nombre === file.name && a.tamano === file.size)) { toast(`"${file.name}" ya estaba cargado`); continue; }
+    const reg = { id: ++nArch, nombre: file.name, tamano: file.size, tipo: 'cargando', filas: [], fechas: [], avisos: [] };
+    const regs = [reg];
+    estado.archivos.push(reg);
+    pintarArchivos();
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (/\.pdf$/i.test(file.name) || (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46)) {
+        const pdfjs = await libPDF();
+        const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+        const paginas = [];
+        for (let i = 1; i <= doc.numPages; i++) {
+          const tc = await (await doc.getPage(i)).getTextContent();
+          paginas.push({ items: tc.items.filter(it => 'str' in it).map(it => ({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width })) });
+        }
+        const r = U.parsearTablaPDF(paginas, file.name);
+        reg.tipo = r.filas.length ? 'tabla' : 'error';
+        reg.filas = r.filas;
+        reg.avisos = r.avisos.filter(a => !/foto al momento/.test(a)); // en el informe mensual la tabla del período es lo esperado
+        if (!r.filas.length) reg.error = r.avisos.join(' ');
+      } else {
+        const hojas = await XL.leerPlanilla(bytes, file.name);
+        const reconocidas = hojas.map(h => Object.assign({}, h, { tipo: U.detectarTipoPlanilla(h.filas) })).filter(h => h.tipo);
+        const usar = reconocidas.some(h => !h.oculta) ? reconocidas.filter(h => !h.oculta) : reconocidas;
+        const anual = usar.length ? [] : esPlanillaAnual(hojas);
+        if (anual.length) {
+          reg.tipo = 'planilla';
+          reg.bytes = bytes;
+          reg.hojas = anual.map(h => ({ nombre: h.nombre.trim(), mes: PM.mesDeHoja(h.nombre) }));
+        } else if (!usar.length) {
+          reg.tipo = 'error';
+          reg.error = 'No reconozco este Excel: no es el registro de intervenciones, el informe de suspensiones ni la planilla anual por especialidad.';
+        }
+        [...new Set(usar.map(h => h.tipo))].forEach((tipo, k) => {
+          const destino = k === 0 ? reg : { id: ++nArch, nombre: file.name, tamano: file.size, tipo, filas: [], fechas: [], avisos: [] };
+          if (k > 0) { regs.push(destino); estado.archivos.push(destino); }
+          const deTipo = usar.filter(h => h.tipo === tipo);
+          try {
+            const aoa = U.unirHojas(deTipo.map(h => h.filas), tipo);
+            destino.tipo = tipo;
+            destino.filas = tipo === 'encuentros' ? U.leerEncuentros(aoa, file.name) : tipo === 'suspensiones' ? U.leerSuspensiones(aoa, file.name) : [];
+            if (tipo === 'ugcq') destino.avisos.push('El reporte UGCQ no se usa en el informe mensual');
+            if (tipo === 'encuentros' && destino.filas.length && !destino.filas.some(f => f.codigos.length)) destino.avisos.push('El export no trae la columna "Códigos intervención": la especialidad saldrá del cirujano');
+            if (hojas.length > 1 && tipo !== 'ugcq') destino.avisos.push((deTipo.length > 1 ? 'Se unieron las hojas ' : 'Hoja ') + deTipo.map(h => `"${h.nombre}"`).join(', '));
+          } catch (err) {
+            destino.tipo = 'error';
+            destino.filas = [];
+            destino.error = err && err.message ? err.message : String(err);
+          }
+        });
+      }
+    } catch (err) {
+      reg.tipo = 'error';
+      reg.error = err && err.message ? err.message : String(err);
+    }
+    for (const r of regs) r.fechas = [...new Set(r.filas.map(f => f.fecha).filter(Boolean))].sort();
+    pintarArchivos();
+  }
+  elegirMesInicial();
+  recalcular();
+}
+
+const ETQ_TIPO = { tabla: ['TABLA QUIRÚRGICA', 'tTABLA'], encuentros: ['REGISTRO DE INTERVENCIONES', 'tENC'], suspensiones: ['SUSPENSIONES', 'tSUS'],
+  planilla: ['PLANILLA ANUAL', 'tPLAN'], ugcq: ['REPORTE UGCQ', 'tUGCQ'], error: ['NO RECONOCIDO', 'tERR'], cargando: ['LEYENDO…', 'tUGCQ'] };
+function pintarArchivos() {
+  $('archivos').innerHTML = estado.archivos.map(a => {
+    const [etq, cls] = ETQ_TIPO[a.tipo] || ETQ_TIPO.error;
+    const unidad = a.tipo === 'tabla' ? 'pacientes' : a.tipo === 'encuentros' ? 'registros' : a.tipo === 'suspensiones' ? 'suspensiones' : '';
+    const fechas = a.fechas.length ? (a.fechas.length === 1 ? U.fmtFecha(a.fechas[0]) : U.fmtFecha(a.fechas[0]) + ' al ' + U.fmtFecha(a.fechas[a.fechas.length - 1])) : '';
+    const detalle = a.tipo === 'error' ? esc(a.error) : a.tipo === 'cargando' ? ''
+      : a.tipo === 'planilla' ? `${a.hojas.length} hojas de mes (${esc(a.hojas[0].nombre)} a ${esc(a.hojas[a.hojas.length - 1].nombre)})`
+      : a.tipo === 'ugcq' ? esc(a.avisos.join(' · '))
+      : `${fmtN(a.filas.length)} ${unidad}${fechas ? ' · ' + fechas : ''}${a.avisos && a.avisos.length ? ' · ⚠ ' + esc(a.avisos.join(' · ')) : ''}`;
+    return `<div class="arch"><span class="tag ${cls}">${etq}</span><div><div class="n">${esc(a.nombre)}</div><div class="d">${detalle}</div></div>
+      <button type="button" class="x" data-quitar="${a.id}" aria-label="Quitar ${esc(a.nombre)}" title="Quitar">✕</button></div>`;
+  }).join('');
+}
+$('archivos').addEventListener('click', e => {
+  const b = e.target.closest('[data-quitar]');
+  if (!b) return;
+  const x = estado.archivos.find(a => a.id === Number(b.dataset.quitar));
+  estado.archivos = estado.archivos.filter(a => x ? !(a.nombre === x.nombre && a.tamano === x.tamano) : a.id !== Number(b.dataset.quitar));
+  pintarArchivos();
+  elegirMesInicial();
+  recalcular();
+});
+
+// Por cada día, el último archivo cargado de cada tipo (dos exports que se traslapan no se suman)
+function fuentes() {
+  const unir = (tipo) => {
+    const archivos = estado.archivos.filter(x => x.tipo === tipo);
+    const ultimoPorFecha = new Map();
+    for (const a of archivos) for (const f of a.fechas) ultimoPorFecha.set(f, a.id);
+    const filas = [];
+    for (const a of archivos) for (const f of a.filas) if (ultimoPorFecha.get(f.fecha) === a.id) filas.push(f);
+    return filas;
+  };
+  return { encuentros: unir('encuentros'), suspensiones: unir('suspensiones'), tabla: unir('tabla') };
+}
+const planillaAnual = () => estado.archivos.filter(a => a.tipo === 'planilla').pop() || null;
+function mesesConDatos() {
+  const f = fuentes();
+  const m = new Map();
+  const marcar = (lista, k) => lista.forEach(x => { if (!x.fecha) return; const c = x.fecha.slice(0, 7); const o = m.get(c) || { encuentros: 0, suspensiones: 0 }; o[k]++; m.set(c, o); });
+  marcar(f.encuentros, 'encuentros'); marcar(f.suspensiones, 'suspensiones');
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+}
+function elegirMesInicial() {
+  const ms = mesesConDatos();
+  if (estado.mes && ms.some(([c]) => c === estado.mes)) return;
+  // El mes con más registros de intervenciones (si empatan, el más reciente)
+  let mejor = null;
+  for (const [c, o] of ms) if (!mejor || o.encuentros >= mejor[1].encuentros) mejor = [c, o];
+  estado.mes = mejor ? mejor[0] : null;
+}
+
+// ─── REGLAS Y HORARIO ───
+function reglas() { return M.reglasCon(leerLS('mensual_reglas', {})); }
+function opciones() { return Object.assign({}, U.OPCIONES_DEF, leerLS('ugcq_horario', {})); }
+function hospital() { return Object.assign({}, U.FIJOS_DEF, leerLS('ugcq_fijos', {})).hospital || ''; }
+
+// ─── CÁLCULO ───
+function ajustesMes() {
+  if (!estado.ajustes[estado.mes]) estado.ajustes[estado.mes] = { esp: {}, excluir: {} };
+  return estado.ajustes[estado.mes];
+}
+// Días a anotar en la planilla: el mes completo si ya terminó; si está en curso, hasta el último día con datos
+function hastaDia(r) {
+  const hoy = new Date();
+  const fin = new Date(r.anio, r.mes, 0, 23, 59, 59);
+  return hoy > fin ? r.nDias : Math.min(r.nDias, Math.max(r.ultimoDiaDatos, 0));
+}
+function recalcular() {
+  $('zonaMes').hidden = !estado.mes;
+  if (!estado.mes) { estado.ultimo = null; return; }
+  const [anio, mes] = estado.mes.split('-').map(Number);
+  const f = fuentes();
+  const r = M.calcularMes(anio, mes, f, ajustesMes(), reglas(), opciones());
+  r.hasta = hastaDia(r);
+  r.conTabla = f.tabla.some(t => t.fecha && t.fecha.startsWith(estado.mes + '-'));
+  r.conSusp = f.suspensiones.length > 0;
+  estado.ultimo = r;
+  const ms = mesesConDatos();
+  $('meses').innerHTML = ms.map(([c, o]) => {
+    const [a, m] = c.split('-').map(Number);
+    return `<button type="button" class="fbtn${c === estado.mes ? ' on' : ''}" data-mes="${c}">${esc(M.MESES[m - 1])} ${a}<small>${fmtN(o.encuentros)} registros · ${fmtN(o.suspensiones)} susp.</small></button>`;
+  }).join('');
+  pintarResultado(r);
+  pintarDias(r);
+  pintarRevisar(r);
+  pintarContados(r);
+  pintarNoCuentan(r);
+  pintarSinRegistro(r);
+}
+$('meses').addEventListener('click', e => {
+  const b = e.target.closest('[data-mes]');
+  if (!b) return;
+  estado.mes = b.dataset.mes;
+  estado.filtro = { esp: '', tipo: '', dia: '' };
+  recalcular();
+});
+
+// ─── PINTADO ───
+const est = (t, c) => `<span class="est ${c}">${esc(t)}</span>`;
+const pendientes = (r) => r.eventos.filter(e => !e.excluido && e.revisar && !e.manual);
+const sinEspecialidad = (r) => r.eventos.filter(e => !e.excluido && e.esp === 'SIN');
+
+function pintarResultado(r) {
+  $('tituloRes').textContent = `INFORME DE ${r.nombreMes.toUpperCase()} ${r.anio}`;
+  const sinEsp = sinEspecialidad(r).length, pend = pendientes(r).length;
+  const t = r.total, so = r.totalSinOft, o = r.oftalmo;
+  const avisos = r.avisos.filter(a => !/sin especialidad: elige/.test(a));
+  let banner;
+  if (sinEsp) banner = `<div class="banner bROJO"><div class="t">${sinEsp} REGISTRO${sinEsp > 1 ? 'S' : ''} SIN ESPECIALIDAD</div><div class="a">Elige la especialidad en "Para revisar" antes de llenar la planilla: la planilla no tiene columna para ellos.</div></div>`;
+  else if (pend || avisos.length) banner = `<div class="banner bAMAR"><div class="t">${pend ? pend + ' CASO' + (pend > 1 ? 'S' : '') + ' PARA REVISAR' : 'REVISA LOS AVISOS'}</div><div class="a">${pend ? 'Los números ya los incluyen con la especialidad propuesta; confírmala o cámbiala abajo.<br>' : ''}${avisos.map(esc).join('<br>')}</div></div>`;
+  else banner = `<div class="banner bVERDE"><div class="t">LISTO PARA LA PLANILLA</div><div class="a">Todo lo contado tiene especialidad y los controles cuadran.</div></div>`;
+  const kpi = (v, l, f, clave) => `<div class="kpi${clave ? ' clave' : ''}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div>${f ? `<div class="f">${esc(f)}</div>` : ''}</div>`;
+  const filaEsp = (nombre, c, cls) => `<tr class="${cls || ''}"><td>${esc(nombre)}</td><td class="n">${fmtN(c.prog)}</td><td class="n">${fmtN(c.real)}</td><td class="n">${fmtN(c.susp)}</td><td class="n">${c.prog ? r.pct(c).toLocaleString('es-CL') + '%' : '—'}</td></tr>`;
+  const plan = planillaAnual();
+  const hojaPlan = plan ? plan.hojas.find(h => h.mes === r.mes) : null;
+  const motivoNoPlan = !plan ? 'Carga tu planilla anual (Excel) para llenarla.' : !hojaPlan ? `La planilla cargada no tiene hoja de ${r.nombreMes}.` : sinEsp ? 'Primero elige la especialidad de los registros que no tienen.' : '';
+  $('resultado').innerHTML = banner + `<div class="kpis">
+      ${kpi(fmtN(t.prog), 'Programadas (Cx mayor electiva directa)', 'realizadas + suspendidas', true)}
+      ${kpi(fmtN(t.real), 'Realizadas')}
+      ${kpi(fmtN(t.susp), 'Suspendidas', 'día hábil, horario institucional', true)}
+      ${kpi(r.pct(t).toLocaleString('es-CL') + '%', 'Suspensión del mes', `${t.susp} ÷ ${t.prog}`)}
+      ${kpi(r.pct(so).toLocaleString('es-CL') + '%', 'Suspensión sin oftalmología', `${so.susp} ÷ ${so.prog}`)}
+      ${kpi(fmtN(o.operadosInhabil), 'Oftalmología operada en horario inhábil', `${o.directos} directos y ${o.condicionales} condicionales`)}
+    </div>
+    <div class="tbl" style="margin-top:14px"><table><thead><tr><th>ESPECIALIDAD</th><th class="n">PROGRAMADAS</th><th class="n">REALIZADAS</th><th class="n">SUSPENDIDAS</th><th class="n">% SUSPENSIÓN</th></tr></thead><tbody>
+      ${M.ESPECIALIDADES.map(e => filaEsp(e.nombre, r.totales[e.id])).join('')}
+      ${r.totales.SIN.prog ? filaEsp('Sin especialidad (elegir a mano)', r.totales.SIN) : ''}
+      ${filaEsp('TOTAL', t, 'tot')}
+      ${filaEsp('TOTAL sin oftalmología', so, 'tot')}
+    </tbody></table></div>
+    <ul class="controles">${r.controles.map(c => `<li class="${c.ok ? 'ok' : 'no'}">${esc(c.texto)}</li>`).join('')}
+      <li class="${r.conSusp ? 'ok' : 'no'}">${r.conSusp ? 'Informe de suspensiones cargado' : 'Falta el informe de suspensiones'}</li></ul>
+    <div class="acciones">
+      <button type="button" class="btn" id="bPlanilla" ${motivoNoPlan ? 'disabled' : ''}>Llenar ${esc(r.nombreMes)} en la planilla anual</button>
+      <button type="button" class="btn sec" id="bRespaldo">Respaldo del mes (Excel)</button>
+      <button type="button" class="btn sec" id="bCopiar" ${sinEsp ? 'disabled' : ''}>Copiar días (D6:Q${5 + r.nDias})</button>
+    </div>
+    <div class="hint">${motivoNoPlan ? esc(motivoNoPlan) + ' ' : `Se anotan los días 1 al ${r.hasta} en la hoja "${esc(hojaPlan.nombre)}" (fórmulas de TOTAL incluidas); el resto del libro queda igual. `}
+      "Copiar días" deja las 14 columnas de especialidades de cada día listas para pegar en la celda D6 de la hoja del mes.</div>`;
+}
+
+const DIAS_SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+function pintarDias(r) {
+  const op = opciones();
+  const celda = (c, sep) => `<td class="${sep ? 'sep ' : ''}${c ? '' : 'cero'}">${c}</td>`;
+  const cab = `<tr><th rowspan="2">DÍA</th><th colspan="2" class="sep">TOTAL</th>${M.ESPECIALIDADES.map(e => `<th colspan="2" class="sep">${esc(e.nombre.toUpperCase())}</th>`).join('')}</tr>
+    <tr>${Array(8).fill('<th class="sep">P</th><th>S</th>').join('')}</tr>`;
+  let filas = '';
+  for (let d = 1; d <= r.nDias; d++) {
+    const fecha = `${r.anio}-${String(r.mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const ds = r.dias[d];
+    const p = M.IDS.reduce((s, k) => s + ds[k].prog, 0), s = M.IDS.reduce((x, k) => x + ds[k].susp, 0);
+    const habil = U.diaHabil(fecha, op);
+    const sem = DIAS_SEM[new Date(fecha + 'T12:00:00Z').getUTCDay()];
+    const fer = !habil && (op.feriados || []).includes(fecha) ? ' feriado' : '';
+    filas += `<tr class="${habil ? '' : 'inh'}"><td>${d} <span class="det">${sem}${fer}</span></td>${celda(p, true)}<td class="${s ? 's1' : 'cero'}">${s}</td>` +
+      M.IDS.map(k => celda(ds[k].prog, true) + `<td class="${ds[k].susp ? 's1' : 'cero'}">${ds[k].susp}</td>`).join('') + '</tr>';
+  }
+  filas += `<tr class="tot"><td>TOTAL</td><td class="sep">${r.total.prog}</td><td>${r.total.susp}</td>` +
+    M.IDS.map(k => `<td class="sep">${r.totales[k].prog}</td><td>${r.totales[k].susp}</td>`).join('') + '</tr>';
+  $('tDias').innerHTML = `<table class="grilla"><thead>${cab}</thead><tbody>${filas}</tbody></table>`;
+}
+
+// Selector de especialidad de un registro contado
+function selectEsp(ev) {
+  const actual = ev.excluido ? '_excluir' : ev.manual ? ev.esp : '';
+  const ops = [['', `Automático: ${M.NOMBRE[ev.espAuto] || ev.espAuto}`]].concat(M.ESPECIALIDADES.map(e => [e.id, e.nombre]), [['_excluir', 'No contar (error de registro o fuera de horario)']]);
+  return `<select data-ev="${esc(ev.id)}" aria-label="Especialidad">${ops.map(([v, t]) => `<option value="${v}"${v === actual ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+}
+const tipoTxt = (ev) => ev.tipo === 'SUSPENDIDA' ? est(ev.condicional ? 'Suspendida (condicional)' : 'Suspendida', 'eROJO') : est(ev.condicional ? 'Realizada (condicional)' : 'Realizada', 'eVERDE');
+const origen = (ev) => ev.fila ? `<div class="det">${esc(ev.archivo || '')} · fila ${ev.fila}</div>` : '';
+const descActo = (ev) => `${ev.codigo ? `<b>${esc(ev.codigo)}</b> ` : ''}${esc(ev.intervencion || '—')}`;
+const detalleActo = (ev) => ev.tipo === 'SUSPENDIDA'
+  ? `<div class="det">${esc(ev.causal || '')}</div>${ev.horaDesconocida && ev.id && !ev.motivo ? '<div class="det">Sin hora programada conocida: se asumió horario hábil</div>' : ''}`
+  : `<div class="det">${esc([ev.pabellon, ev.hora, ev.especialidadSitgeq && 'SITGEQ: ' + ev.especialidadSitgeq, ev.inhabil ? 'horario inhábil' : ''].filter(Boolean).join(' · '))}</div>`;
+
+function pintarRevisar(r) {
+  const lista = r.eventos.filter(e => e.revisar);
+  const pend = pendientes(r).length;
+  $('zonaRev').hidden = !lista.length;
+  $('tituloRev').textContent = `PARA REVISAR · ${pend ? pend + ' PENDIENTE' + (pend > 1 ? 'S' : '') : 'TODO REVISADO'}`;
+  if (!lista.length) return;
+  $('tRevisar').innerHTML = `<table><thead><tr><th>FECHA</th><th>TIPO</th><th>PRESTACIÓN</th><th>CIRUJANO · EDAD</th><th>POR QUÉ REVISAR</th><th>ESPECIALIDAD</th></tr></thead><tbody>` +
+    lista.map(ev => `<tr class="${ev.manual || ev.excluido ? 'manual' : ''}${ev.excluido ? ' excl' : ''}"><td>${esc(dm(ev.fecha))}</td><td>${tipoTxt(ev)}</td>
+      <td>${descActo(ev)}${detalleActo(ev)}${origen(ev)}</td><td>${esc(ev.cirujano || '—')}<div class="det">${ev.edad != null ? esc(ev.edad) + ' años' : 'edad desconocida'}</div></td>
+      <td>${esc(ev.motivoRevisar || '')}<div class="det">Propuesta: ${esc(M.NOMBRE[ev.espAuto] || ev.espAuto)} (${esc(ev.reglaAuto)})</div>${ev.manual ? `<div class="det">✓ Decidido a mano: ${esc(M.NOMBRE[ev.esp])}</div>` : ''}</td>
+      <td>${selectEsp(ev)}${!ev.manual && !ev.excluido && ev.esp !== 'SIN' ? ` <button type="button" class="btn sec peq" data-confirmar="${esc(ev.id)}" data-esp="${ev.esp}">Confirmar ${esc(M.NOMBRE[ev.esp])}</button>` : ''}</td></tr>`).join('') +
+    '</tbody></table>';
+}
+
+function pintarContados(r) {
+  const f = estado.filtro;
+  $('fEsp').innerHTML = [['', 'Todas']].concat(M.ESPECIALIDADES.map(e => [e.id, e.nombre]), r.eventos.some(e => e.esp === 'SIN') ? [['SIN', 'Sin especialidad']] : [])
+    .map(([v, t]) => `<option value="${v}"${f.esp === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  $('fTipo').value = f.tipo;
+  $('fDia').innerHTML = '<option value="">Todos</option>' + Array.from({ length: r.nDias }, (_, i) => `<option value="${i + 1}"${String(i + 1) === f.dia ? ' selected' : ''}>${i + 1}</option>`).join('');
+  const lista = r.eventos.filter(e => (!f.esp || e.esp === f.esp) && (!f.tipo || e.tipo === f.tipo) && (!f.dia || String(e.dia) === f.dia))
+    .sort((a, b) => (a.fecha + (a.hora || '') + a.tipo).localeCompare(b.fecha + (b.hora || '') + b.tipo));
+  if (!lista.length) { $('tContados').innerHTML = '<div class="vacio">No hay registros con ese filtro.</div>'; return; }
+  $('tContados').innerHTML = `<div class="hint" style="margin-top:0">${lista.length} registro${lista.length > 1 ? 's' : ''}</div><table><thead><tr><th>FECHA</th><th>TIPO</th><th>PRESTACIÓN</th><th>CIRUJANO · EDAD</th><th>ESPECIALIDAD Y REGLA</th><th>CAMBIAR</th></tr></thead><tbody>` +
+    lista.map(ev => `<tr class="${ev.manual || ev.excluido ? 'manual' : ''}${ev.excluido ? ' excl' : ''}"><td>${esc(dm(ev.fecha))}</td><td>${tipoTxt(ev)}</td>
+      <td>${descActo(ev)}${detalleActo(ev)}${origen(ev)}</td><td>${esc(ev.cirujano || '—')}<div class="det">${ev.edad != null ? esc(ev.edad) + ' años' : ''}</div></td>
+      <td>${est(M.NOMBRE[ev.esp] || ev.esp, ev.esp === 'SIN' ? 'eROJO' : ev.revisar && !ev.manual ? 'eAMAR' : 'eAZUL')}<div class="det">${esc(ev.regla)}</div>${ev.aviso ? `<div class="det">⚠ ${esc(ev.aviso)}</div>` : ''}</td>
+      <td>${selectEsp(ev)}</td></tr>`).join('') + '</tbody></table>';
+}
+['fEsp', 'fTipo', 'fDia'].forEach(id => $(id).addEventListener('change', () => {
+  estado.filtro = { esp: $('fEsp').value, tipo: $('fTipo').value, dia: $('fDia').value };
+  if (estado.ultimo) pintarContados(estado.ultimo);
+}));
+
+function pintarNoCuentan(r) {
+  const motivos = new Map();
+  for (const x of r.noCuentan) { const k = (x.tipo === 'SUSPENDIDA' ? 'Suspensión · ' : 'Cirugía · ') + x.motivo; motivos.set(k, (motivos.get(k) || 0) + 1); }
+  $('lMotivos').innerHTML = motivos.size ? [...motivos].sort((a, b) => b[1] - a[1]).map(([k, n]) => `<li><span>${esc(k)}</span><b>${n}</b></li>`).join('') : '<li><span>Nada quedó fuera</span><b>0</b></li>';
+  $('tNoCuentan').innerHTML = !r.noCuentan.length ? '' : `<table><thead><tr><th>FECHA</th><th>TIPO</th><th>MOTIVO</th><th>PRESTACIÓN</th><th>ESPECIALIDAD (REF.)</th></tr></thead><tbody>` +
+    r.noCuentan.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).map(x => `<tr><td>${esc(dm(x.fecha))}</td><td>${x.tipo === 'SUSPENDIDA' ? 'Suspensión' : 'Cirugía'}</td><td>${esc(x.motivo)}</td>
+      <td>${descActo(x)}${x.tipo === 'SUSPENDIDA' ? `<div class="det">${esc([x.clase, x.agendamiento, x.causal].filter(Boolean).join(' · '))}</div>` : detalleActo(x)}${origen(x)}</td><td>${esc(M.NOMBRE[x.esp] || x.esp || '—')}</td></tr>`).join('') + '</tbody></table>';
+}
+
+function pintarSinRegistro(r) {
+  $('cSinReg').hidden = !r.conTabla;
+  if (!r.conTabla) return;
+  $('tSinReg').innerHTML = !r.sinRegistro.length ? '<div class="vacio">Todos los programados (Electivo Normal, día hábil) de la tabla tienen cirugía o suspensión registrada.</div>'
+    : `<table><thead><tr><th>FECHA</th><th>PABELLÓN · HORA</th><th>OPERACIÓN PROPUESTA</th><th>CIRUJANO</th><th>EDAD</th></tr></thead><tbody>` +
+      r.sinRegistro.map(t => `<tr><td>${esc(dm(t.fecha))}</td><td>${esc([t.pabellon, t.hora].filter(Boolean).join(' · '))}</td><td>${esc(t.operacion || '—')}</td><td>${esc(t.cirujano || '—')}</td><td>${t.edad != null ? esc(t.edad) : ''}</td></tr>`).join('') + '</tbody></table>';
+}
+
+// ─── DECISIONES MANUALES ───
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!t.matches('select[data-ev]') || !estado.mes) return;
+  const aj = ajustesMes(), id = t.dataset.ev;
+  delete aj.esp[id]; delete aj.excluir[id];
+  if (t.value === '_excluir') aj.excluir[id] = true;
+  else if (t.value) aj.esp[id] = t.value;
+  recalcular();
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-confirmar]');
+  if (!b || !estado.mes) return;
+  ajustesMes().esp[b.dataset.confirmar] = b.dataset.esp;
+  recalcular();
+});
+
+// ─── DESCARGAS ───
+$('resultado').addEventListener('click', async e => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled || !estado.ultimo) return;
+  const r = estado.ultimo;
+  if (b.id === 'bPlanilla') {
+    const plan = planillaAnual();
+    b.disabled = true;
+    try {
+      const out = await PM.completarHojaMes(plan.bytes, { mes: r.mes, anio: r.anio, valores: M.valoresPlanilla(r), hastaDia: r.hasta, notas: M.notasPlanilla(r) });
+      const base = plan.nombre.replace(/\.xlsx$/i, '');
+      descargarArchivo(out.bytes, `${base} (${r.nombreMes} ${r.anio}).xlsx`);
+      toast(`Hoja "${out.hoja}" llenada: ${r.total.prog} programadas y ${r.total.susp} suspendidas${out.avisos.length ? ' · ⚠ ' + out.avisos.join(' ') : ''}`);
+    } catch (err) {
+      toast('⚠ ' + (err && err.message ? err.message : String(err)));
+    } finally { b.disabled = false; }
+  } else if (b.id === 'bRespaldo') {
+    descargarArchivo(XL.escribirXlsx(libroRespaldo(r)), `Informe_mensual_${r.nombreMes}_${r.anio}.xlsx`);
+  } else if (b.id === 'bCopiar') {
+    const v = M.valoresPlanilla(r);
+    const tsv = Array.from({ length: r.nDias }, (_, i) => v[i + 1].join('\t')).join('\n');
+    try { await navigator.clipboard.writeText(tsv); }
+    catch (err) {
+      const ta = document.createElement('textarea'); ta.value = tsv; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    }
+    toast(`Días copiados: pégalos en la celda D6 de la hoja de ${r.nombreMes}`);
+  }
+});
+
+function libroRespaldo(r) {
+  const pct = (c) => c.prog ? r.pct(c) : 0;
+  const resumen = [[`Informe mensual por especialidad · ${r.nombreMes} ${r.anio}`], ['Establecimiento', hospital()], ['Generado', new Date().toLocaleString('es-CL')],
+    ['Archivos', estado.archivos.filter(a => a.tipo !== 'error').map(a => a.nombre).join(' · ')], [],
+    ['Especialidad', 'Programadas', 'Realizadas', 'Suspendidas', '% suspensión']]
+    .concat(M.ESPECIALIDADES.map(e => [e.nombre, r.totales[e.id].prog, r.totales[e.id].real, r.totales[e.id].susp, pct(r.totales[e.id])]))
+    .concat(r.totales.SIN.prog ? [['Sin especialidad', r.totales.SIN.prog, r.totales.SIN.real, r.totales.SIN.susp, pct(r.totales.SIN)]] : [])
+    .concat([['TOTAL', r.total.prog, r.total.real, r.total.susp, pct(r.total)], ['TOTAL sin oftalmología', r.totalSinOft.prog, r.totalSinOft.real, r.totalSinOft.susp, pct(r.totalSinOft)], [],
+      ['Oftalmología operada en horario inhábil', r.oftalmo.operadosInhabil], ['… directos', r.oftalmo.directos], ['… condicionales', r.oftalmo.condicionales],
+      ['Suspensiones de oftalmología fuera de horario (no se cuentan)', r.oftalmo.suspendidosInhabil], [], ['Controles', '']])
+    .concat(r.controles.map(c => [c.texto, c.ok ? 'OK' : 'NO CUADRA'])).concat([[], ['Avisos', '']]).concat(r.avisos.map(a => [a]))
+    .concat([[], ['Decisiones a mano', '']]).concat(r.eventos.filter(e => e.manual || e.excluido).map(e => [`${U.fmtFecha(e.fecha)} ${e.tipo === 'SUSPENDIDA' ? 'suspensión' : 'cirugía'} ${e.codigo || ''} ${e.intervencion || ''}`.trim(), e.excluido ? 'No contar' : M.NOMBRE[e.esp]]));
+  const det = [['Fecha', 'Tipo', 'Especialidad', 'Regla', 'Especialidad automática', 'Decisión a mano', 'Pabellón', 'Hora', 'Código', 'Intervención', 'Cirujano', 'Edad', 'Especialidad SITGEQ',
+    'Horario', 'Causal', 'Para revisar', 'Archivo', 'Fila']].concat(r.eventos.slice().sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || ''))).map(e => [
+    U.fmtFecha(e.fecha), e.tipo === 'SUSPENDIDA' ? (e.condicional ? 'Suspendida (condicional)' : 'Suspendida') : e.condicional ? 'Realizada (condicional)' : 'Realizada', e.excluido ? 'NO SE CUENTA' : M.NOMBRE[e.esp] || e.esp, e.regla,
+    M.NOMBRE[e.espAuto] || e.espAuto, e.excluido ? 'No contar' : e.manual ? 'Sí' : '', e.pabellon || '', e.hora || '', e.codigo || '', e.intervencion || '', e.cirujano || '', e.edad,
+    e.especialidadSitgeq || '', e.tipo === 'SUSPENDIDA' ? (e.horaDesconocida ? 'Sin hora (se asumió hábil)' : 'Hábil') : e.inhabil ? 'Inhábil' : 'Hábil', e.causal || '', e.revisar ? e.motivoRevisar || 'Sí' : '', e.archivo || '', e.fila || '']));
+  const no = [['Fecha', 'Tipo', 'Motivo', 'Especialidad (referencia)', 'Código', 'Intervención', 'Clase', 'Agendamiento', 'Causal', 'Archivo', 'Fila']]
+    .concat(r.noCuentan.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).map(x => [U.fmtFecha(x.fecha), x.tipo === 'SUSPENDIDA' ? 'Suspensión' : 'Cirugía', x.motivo,
+      M.NOMBRE[x.esp] || x.esp || '', x.codigo || '', x.intervencion || '', x.clase || x.tipoCirugia || '', x.agendamiento || '', x.causal || '', x.archivo || '', x.fila || '']));
+  const sin = [['Programados en la tabla sin cirugía ni suspensión registrada (no se cuentan: revisar)'], ['Fecha', 'Pabellón', 'Hora', 'Operación propuesta', 'Cirujano', 'Edad']]
+    .concat(r.sinRegistro.map(t => [U.fmtFecha(t.fecha), t.pabellon || '', t.hora || '', t.operacion || '', t.cirujano || '', t.edad]));
+  const rg = reglas();
+  const op = opciones();
+  const criterios = [['CRITERIOS DEL INFORME MENSUAL POR ESPECIALIDAD'],
+    ['Programadas = cirugías mayores electivas directas REALIZADAS + SUSPENDIDAS, por día y especialidad.'],
+    ['Realizadas: registro de intervenciones, "Cirugía Mayor" según SITGEQ, tipo de cirugía Electivo Normal. Urgencias, menores y procedimientos no se cuentan.'],
+    [`Los "Electivo Condicional" cuentan como programados solo en: ${rg.condicionalesCuentan.map(k => M.NOMBRE[k]).join(', ')} (realizados; suspendidos, solo en día y horario hábil).`],
+    [`Suspendidas: informe de suspensiones, Cirugía Mayor con agendamiento directo, en día hábil y horario institucional (programada desde las ${op.horaInicio} y antes de las ${op.finLunJue} de lunes a jueves y de las ${op.finVie} el viernes, según la hora de la tabla cargada; si el paciente no figura en ella, se asume horario hábil). Se cuentan aunque el paciente ya no esté en la tabla.`],
+    ['Si se suspendió y se operó de forma electiva el mismo día, cuenta como realizada. Se cuenta 1 por paciente y día.'],
+    ['Especialidad por prestación (código principal del acto o código propuesto de la suspensión): grupo del arancel → especialidad.'],
+    ['   ' + Object.entries(rg.grupos).sort().map(([g, k]) => `${g} ${M.NOMBRE[k]}`).join(' · ')],
+    [`   Menores de ${rg.edadInfantil} años → Cir. Infantil si la prestación es de ${rg.pasaAInfantil.map(k => M.NOMBRE[k]).join(' o ')}. Circuncisión: < ${rg.edadInfantil} años ${M.NOMBRE[rg.circuncision.menor]}, desde ${rg.edadInfantil} ${M.NOMBRE[rg.circuncision.mayor]}.`],
+    [`   Amputaciones de extremidades (grupo 21) → ${M.NOMBRE[rg.amputacionesA]}.` + (Object.keys(rg.porCodigo).length ? ' Homologaciones: ' + Object.entries(rg.porCodigo).map(([c, k]) => `${c} → ${M.NOMBRE[k]}`).join(', ') + '.' : '')],
+    ['   Sin código reconocible: equipo del cirujano (especialidad más frecuente de sus actos del mes).'],
+    ['La tabla quirúrgica del período no sirve para contar programadas: es una foto al momento de descargarla y ya no trae a los suspendidos.']];
+  return [{ nombre: r.nombreMes, filas: M.hojaMes(r, hospital().toUpperCase()) }, { nombre: 'Resumen', filas: resumen }, { nombre: 'Detalle', filas: det },
+    { nombre: 'No contados', filas: no }, { nombre: 'Tabla sin registro', filas: sin }, { nombre: 'Criterios', filas: criterios }];
+}
+
+// ─── CONFIGURACIÓN ───
+const opcionesEsp = (sel, vacio) => (vacio ? `<option value="">${esc(vacio)}</option>` : '') + M.ESPECIALIDADES.map(e => `<option value="${e.id}"${e.id === sel ? ' selected' : ''}>${esc(e.nombre)}</option>`).join('');
+// Especialidad escrita a mano ("Cir. Adulto", "adulto", "ADU", "Oftalmologia"…)
+function espDeTexto(t) {
+  const n = U.norm(t);
+  if (!n) return null;
+  const e = M.ESPECIALIDADES.find(x => U.norm(x.id) === n || U.norm(x.nombre) === n || U.norm(x.nombre).replace(/^cir /, '') === n || U.norm(x.nombre).startsWith(n));
+  return e ? e.id : null;
+}
+function guardarReglas(cambio) {
+  const actual = leerLS('mensual_reglas', {});
+  guardarLS('mensual_reglas', Object.assign({}, actual, cambio));
+  pintarConfig();
+  if (estado.mes) recalcular();
+}
+function pintarConfig() {
+  const rg = reglas();
+  $('cEdad').value = rg.edadInfantil;
+  $('cCirc').value = rg.circuncision.codigos.join(', ');
+  $('cAmput').innerHTML = opcionesEsp(rg.amputacionesA);
+  const chks = (lista) => M.ESPECIALIDADES.map(e => `<label><input type="checkbox" value="${e.id}"${lista.includes(e.id) ? ' checked' : ''}> ${esc(e.nombre)}</label>`).join('');
+  $('cInfantil').innerHTML = chks(rg.pasaAInfantil);
+  $('cCond').innerHTML = chks(rg.condicionalesCuentan);
+  $('cGrupos').innerHTML = Object.keys(rg.grupos).sort().map(g => `<label>GRUPO ${esc(g)}<select data-grupo="${esc(g)}">${opcionesEsp(rg.grupos[g], '— Sin especialidad —')}</select></label>`).join('');
+  $('cPorCodigo').value = Object.entries(rg.porCodigo).map(([c, k]) => `${c} = ${M.NOMBRE[k] || k}`).join('\n');
+  $('cAcomp').value = rg.acompanantes.join('\n');
+  const op = opciones();
+  $('hIni').value = op.horaInicio; $('hFinLJ').value = op.finLunJue; $('hFinV').value = op.finVie;
+  $('feriados').value = (op.feriados || []).map(U.fmtFecha).join('\n');
+}
+$('cEdad').addEventListener('change', () => {
+  const n = Math.round(Number($('cEdad').value));
+  if (!(n >= 1 && n <= 18)) { toast('⚠ La edad de corte debe estar entre 1 y 18 años'); pintarConfig(); return; }
+  guardarReglas({ edadInfantil: n });
+});
+$('cCirc').addEventListener('change', () => {
+  const codigos = $('cCirc').value.split(/[\s,;]+/).filter(Boolean);
+  const malos = codigos.filter(c => !/^\d{7}$/.test(c));
+  if (malos.length) toast('⚠ No entendí: ' + malos.join(', ') + ' (códigos de 7 dígitos)');
+  guardarReglas({ circuncision: Object.assign({}, reglas().circuncision, { codigos: codigos.filter(c => /^\d{7}$/.test(c)) }) });
+});
+$('cAmput').addEventListener('change', () => guardarReglas({ amputacionesA: $('cAmput').value }));
+$('cInfantil').addEventListener('change', () => guardarReglas({ pasaAInfantil: [...$('cInfantil').querySelectorAll('input:checked')].map(i => i.value) }));
+$('cCond').addEventListener('change', () => guardarReglas({ condicionalesCuentan: [...$('cCond').querySelectorAll('input:checked')].map(i => i.value) }));
+$('cGrupos').addEventListener('change', e => {
+  const g = e.target.dataset.grupo;
+  if (!g) return;
+  const grupos = Object.assign({}, reglas().grupos);
+  if (e.target.value) grupos[g] = e.target.value; else delete grupos[g];
+  guardarReglas({ grupos });
+});
+$('cGrupoAgregar').addEventListener('click', () => {
+  const g = $('cGrupoNuevo').value.trim();
+  if (!/^\d{2}$/.test(g)) { toast('⚠ Escribe los 2 primeros dígitos del código (p. ej., 13)'); return; }
+  if (['22', '04', '07'].includes(g)) { toast('⚠ Anestesia, imágenes y laboratorio no definen la especialidad'); return; }
+  const grupos = Object.assign({}, reglas().grupos);
+  if (!grupos[g]) grupos[g] = 'ADU';
+  $('cGrupoNuevo').value = '';
+  guardarReglas({ grupos });
+});
+$('cPorCodigo').addEventListener('change', () => {
+  const porCodigo = {}, malas = [];
+  for (const l of $('cPorCodigo').value.split(/\n/).map(x => x.trim()).filter(Boolean)) {
+    const m = l.match(/^(\d{7})\s*(?:=|:|→|->|\s)\s*(.+)$/);
+    const esp = m && espDeTexto(m[2]);
+    if (m && esp) porCodigo[m[1]] = esp; else malas.push(l);
+  }
+  if (malas.length) toast('⚠ No entendí: ' + malas.join(' · ') + ' (usa "1202005 = Cir. Adulto")');
+  guardarReglas({ porCodigo });
+  if (malas.length) $('cPorCodigo').value += '\n' + malas.join('\n');
+});
+$('cAcomp').addEventListener('change', () => {
+  const codigos = $('cAcomp').value.split(/[\s,;]+/).filter(Boolean);
+  const malos = codigos.filter(c => !/^\d{7}$/.test(c));
+  if (malos.length) toast('⚠ No entendí: ' + malos.join(', ') + ' (códigos de 7 dígitos)');
+  guardarReglas({ acompanantes: [...new Set(codigos.filter(c => /^\d{7}$/.test(c)))] });
+});
+$('cReset').addEventListener('click', () => { borrarLS('mensual_reglas'); pintarConfig(); if (estado.mes) recalcular(); });
+function guardarHorario() {
+  const lineas = $('feriados').value.split(/\n/).map(l => l.trim()).filter(Boolean);
+  const feriados = [], malas = [];
+  for (const l of lineas) {
+    const f = /^\d{1,2}[-/.]\d{1,2}[-/.]\d{4}$|^\d{4}-\d{2}-\d{2}$/.test(l) ? U.parseFecha(l) : null;
+    if (f) feriados.push(f); else malas.push(l);
+  }
+  // Se conservan las demás opciones que comparte con el Cierre diario (regla de oftalmología)
+  guardarLS('ugcq_horario', Object.assign({}, leerLS('ugcq_horario', {}), { horaInicio: $('hIni').value || '08:00', finLunJue: $('hFinLJ').value || '17:00',
+    finVie: $('hFinV').value || '16:00', feriados: [...new Set(feriados)].sort() }));
+  if (malas.length) toast('⚠ No entendí: ' + malas.join(' · ') + ' (usa dd-mm-aaaa)');
+  pintarConfig();
+  if (malas.length) $('feriados').value += '\n' + malas.join('\n');
+  if (estado.mes) recalcular();
+}
+['hIni', 'hFinLJ', 'hFinV'].forEach(id => $(id).addEventListener('change', guardarHorario));
+$('feriados').addEventListener('change', guardarHorario);
+$('horReset').addEventListener('click', () => {
+  const o = leerLS('ugcq_horario', {}).oftalmoComoProgramado;
+  borrarLS('ugcq_horario');
+  if (o) guardarLS('ugcq_horario', { oftalmoComoProgramado: o });
+  pintarConfig();
+  if (estado.mes) recalcular();
+});
+pintarConfig();
+
+window.addEventListener('beforeunload', e => {
+  const hay = Object.values(estado.ajustes).some(a => Object.keys(a.esp).length || Object.keys(a.excluir).length);
+  if (hay) { e.preventDefault(); e.returnValue = ''; }
+});
+</script>
+</body>
+</html>
